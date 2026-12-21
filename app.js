@@ -27,7 +27,7 @@ const S = {
   settings: {}, sugg: {}, logs: [], names: {}, photos: {},
   me: { id: null, name: '', admin: false, canWrite: false, signedIn: false },
   db: null, user: null, dl: null,
-  provMode: 'o', view: 'home', q: '', treeMode: 'chart', chartRoot: null, chartScale: 0, chartStyle: ls.get('gp-cstyle', 'card'), open: new Set(), xA: ls.get('gp-me', ''), xB: '',
+  provMode: 'o', bk: { field: 'place', onlyEmpty: true, gen: '', chi: '', sex: '', scope: 'family', val: '', sel: null }, view: 'home', q: '', treeMode: 'chart', chartRoot: null, chartScale: 0, chartStyle: ls.get('gp-cstyle', 'card'), open: new Set(), xA: ls.get('gp-me', ''), xB: '',
 };
 const THEMES = [
   ['do', 'Đỏ son – vàng kim', '#7A1712', '#D9A84B'], ['ngoc', 'Xanh ngọc bích', '#0F5E56', '#C9A24A'],
@@ -40,12 +40,22 @@ function applyTheme() {
   document.body.className = 't-' + t;
   document.documentElement.classList.toggle('big', !!ls.get('gp-big', false));
 }
-function rebuild() { S.M = Core.build(S.list, S.settings.rootId); }
+function rebuild() {
+  S.M = Core.build(S.list, S.settings.rootId);
+  const dg = S.settings.deadGen == null ? 3 : +S.settings.deadGen;
+  if (dg) S.list.forEach((p) => { const g = S.M.gen[p.id]; if (g && g <= dg && p.living) { p.living = false; p._autoDead = true; } });
+}
 
 /* ---------- Tiện ích hiển thị ---------- */
 const P = (id) => S.M.byId[id];
 const initial = (p) => { const w = (p.name || '?').replace(/\(.*?\)/g, '').trim().split(/\s+/).pop(); return w ? w[0].toUpperCase() : '?'; };
 const avatar = (p, cls = '') => { const ph = S.photos[p.id]; return `<span class="av ${p.sex === 'F' ? 'f' : ''} ${S.M.root && p.id === S.M.root.id ? 'root' : ''} ${cls}" aria-hidden="true">${ph && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(ph) ? `<img src="${ph}" alt="">` : esc(initial(p))}</span>`; };
+const TITLE_RE = /^(cụ|bà|ông|kỵ|cố)(\s|$)/iu;
+function dn(p) { // tên kèm chức danh Cụ ông / Cụ bà cho các đời trên
+  const g = S.M && S.M.gen[p.id], lim = S.settings.titleGen == null ? 3 : +S.settings.titleGen;
+  if (g && g <= lim && !TITLE_RE.test(p.name)) return (p.sex === 'F' ? 'Cụ bà ' : 'Cụ ông ') + p.name;
+  return p.name;
+}
 const hidden = (p) => p.living && S.settings.hideLiving && !S.me.admin;
 function years(p) {
   const b = p.birth && p.birth.y && !hidden(p) ? (p.birth.approx ? '~' : '') + p.birth.y : '';
@@ -55,20 +65,20 @@ function years(p) {
 }
 function title(p) { // "cụ ông Lộc" kiểu xưng hô trang trọng
   const g = S.M.gen[p.id] || 0;
-  if (/chưa rõ tên/.test(p.name)) return p.name;
-  return (!p.living && g && g <= 3 ? (p.sex === 'F' ? 'Cụ bà ' : 'Cụ ') : '') + p.name;
+  return dn(p);
 }
 function role(p) {
   const M = S.M, g = M.gen[p.id];
   const parts = [];
   if (g) parts.push('Đời ' + Core.roman(g));
+  if (M.ngoai && M.ngoai[p.id]) { const v = P(M.ngoai[p.id].via); parts.push(M.ngoai[p.id].spouse ? (p.sex === 'F' ? 'Vợ' : 'Chồng') + ' cháu ngoại' : 'Ngoại tộc' + (v ? ' · nhánh bà ' + v.name.split(' ').pop() : '')); return parts.join(' · '); }
   if (M.root && p.id === M.root.id) parts.push('Thủy tổ');
   else if (!M.blood.has(p.id) && g) parts.push(M.root && (p.spouses || []).includes(M.root.id) ? (p.sex === 'F' ? 'Vợ thủy tổ' : 'Chồng thủy tổ') : p.sex === 'F' ? 'Con dâu' : 'Con rể');
   else if (M.branch[p.id]) { const sons = M.rootSons.filter((x) => x.sex !== 'F'); const i = sons.findIndex((x) => x.id === M.branch[p.id]); if (i >= 0 && g === 2) parts.push(i === 0 ? 'Chi trưởng' : 'Chi thứ ' + (i + 1)); else if (i >= 0) parts.push('Chi ' + (i + 1)); else if (g > 2 && M.byId[M.branch[p.id]]) parts.push('Nhánh bà ' + M.byId[M.branch[p.id]].name.split(' ').pop()); }
   return parts.join(' · ');
 }
 function prow(p, extra = '') {
-  return `<button class="prow" data-act="person" data-id="${esc(p.id)}">${avatar(p)}<span style="flex:1"><span class="pname">${esc(p.name)}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span>${extra}<span class="muted">${I.chev}</span></button>`;
+  return `<button class="prow" data-act="person" data-id="${esc(p.id)}">${avatar(p)}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span>${extra}<span class="muted">${I.chev}</span></button>`;
 }
 function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), ms); }
 function dialog(titleTxt, bodyHtml, buttons) {
@@ -133,8 +143,8 @@ function vHome() {
   if (M.root) {
     const r = M.root, kids = M.treeKids(r);
     h += `<section class="card"><div class="sec-h"><h2>Phả đồ</h2><button class="link" data-act="go" data-v="tree">Xem toàn bộ</button></div>
-      <div class="mini"><button class="rootp" data-act="person" data-id="${esc(r.id)}">${avatar(r)}<span style="text-align:left"><span class="pname">${esc(r.name)}</span><br><span class="pmeta">Đời I · Thủy tổ</span></span></button>
-      ${kids.length ? `<span class="vline"></span><div class="kids">${kids.slice(0, 6).map((k) => `<button class="kid" data-act="person" data-id="${esc(k.id)}">${avatar(k)}<span class="pname">${esc(k.name)}</span><span class="pmeta">${esc(years(k))}</span></button>`).join('')}</div>` : ''}</div></section>`;
+      <div class="mini"><button class="rootp" data-act="person" data-id="${esc(r.id)}">${avatar(r)}<span style="text-align:left"><span class="pname">${esc(dn(r))}</span><br><span class="pmeta">Đời I · Thủy tổ</span></span></button>
+      ${kids.length ? `<span class="vline"></span><div class="kids">${kids.slice(0, 6).map((k) => `<button class="kid" data-act="person" data-id="${esc(k.id)}">${avatar(k)}<span class="pname">${esc(dn(k))}</span><span class="pmeta">${esc(years(k))}</span></button>`).join('')}</div>` : ''}</div></section>`;
   }
   if (S.list.length) h += statsHtml();
   if (pend) h += `<div class="banner"><span style="flex:1"><b>${pend} đề xuất chờ duyệt</b><br><span class="small muted">Họ hàng vừa gửi cập nhật</span></span><button class="btn" data-act="go" data-v="duyet">Duyệt</button></div>`;
@@ -191,6 +201,7 @@ function statPeople(kind, arg) {
     case 'age': return { t: 'Tuổi thọ của người đã mất', list: L.filter((p) => !p.living && Core.ageAm(p)).sort((a, b) => Core.ageAm(b) - Core.ageAm(a)), ex: (p) => Core.ageAm(p) + ' tuổi' };
     case 'gio': return { t: 'Ngày giỗ trong tháng ' + Core.thangTen(tl.m) + ' (âm lịch)', list: L.filter((p) => { const l = !p.living && Core.lunarOfDeath(p); return l && l.m === tl.m; }).sort((a, b) => Core.lunarOfDeath(a).d - Core.lunarOfDeath(b).d), ex: (p) => { const l = Core.lunarOfDeath(p), g = Core.nextGio(p); return 'ngày ' + l.d + '/' + l.m + ' âm' + (g ? ' · ' + g.solar.d + '/' + g.solar.m + ' dương' : ''); } };
     case 'bday': return { t: 'Sinh nhật tháng ' + (now.getMonth() + 1), list: L.filter((p) => p.living && p.birth && p.birth.m === now.getMonth() + 1 && !hidden(p)).sort((a, b) => (a.birth.d || 0) - (b.birth.d || 0)), ex: (p) => (p.birth.d ? 'ngày ' + p.birth.d + '/' + p.birth.m : '') + (p.birth.y && !p.birth.approx ? ' · tròn ' + (yr - p.birth.y) + ' tuổi' : '') };
+    case 'ngoai': return { t: 'Ngoại tộc (con cháu bên con gái)', list: L.filter((p) => M.ngoai[p.id]) };
     case 'photo': return { t: 'Người đã có ảnh', list: byGen(L.filter((p) => S.photos[p.id])) };
     case 'prov': { const nm = { o: 'Nơi ở', que: 'Quê quán', sinh: 'Nơi sinh' }[S.provMode]; return { t: arg ? nm + ': ' + arg : 'Chưa có thông tin ' + nm.toLowerCase(), list: byGen(L.filter((p) => province(p) === arg)), ex: (p) => (S.provMode === 'que' ? (queOf(p) || {}).text : S.provMode === 'sinh' ? p.place : p.addr) || '' }; }
     case 'elder': return { t: 'Người cao tuổi (còn sống)', list: L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => a.birth.y - b.birth.y).slice(0, 30), ex: (p) => yr - p.birth.y + 1 + ' tuổi' };
@@ -200,7 +211,8 @@ function statPeople(kind, arg) {
 }
 function statSheet(kind, arg) {
   const r = statPeople(kind, arg);
-  openSheet(`<div class="det"><h2>${esc(r.t)}</h2><p class="muted small" style="margin:2px 0 8px">${r.list.length} người</p><div class="ppl">${r.list.map((p) => prow(p, r.ex && r.ex(p) ? `<span class="pill">${esc(r.ex(p))}</span>` : '')).join('') || '<p class="muted">Chưa có ai.</p>'}</div></div>`);
+  const bf = kind === 'prov' && !arg && S.me.admin && !S.sample ? { o: 'addr', que: 'queQuan', sinh: 'place' }[S.provMode] : kind === 'alive' && S.me.admin && !S.sample ? 'living' : '';
+  openSheet(`<div class="det"><h2>${esc(r.t)}</h2><p class="muted small" style="margin:2px 0 8px">${r.list.length} người</p>${bf ? `<button class="btn" style="margin-bottom:8px" data-act="bkfrom" data-v="${bf}">Điền hàng loạt</button>` : ''}<div class="ppl">${r.list.map((p) => prow(p, r.ex && r.ex(p) ? `<span class="pill">${esc(r.ex(p))}</span>` : '')).join('') || '<p class="muted">Chưa có ai.</p>'}</div></div>`);
 }
 
 function statsHtml() {
@@ -225,7 +237,7 @@ function statsHtml() {
   const pc = {}; L.forEach((p) => { const t = province(p); pc[t] = (pc[t] || 0) + 1; });
   const provs = Object.entries(pc).sort((a, b) => (a[0] === '') - (b[0] === '') || b[1] - a[1]), mxp = Math.max(1, ...provs.map((x) => x[1]));
   const pct = (a) => (L.length ? (a * 100 / L.length) : 0).toFixed(1);
-  const fact = (p, label, val) => p ? `<button data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pmeta">${label}</span><br><b>${esc(p.name)}</b></span><b class="serif">${esc(val)}</b></button>` : '';
+  const fact = (p, label, val) => p ? `<button data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pmeta">${label}</span><br><b>${esc(dn(p))}</b></span><b class="serif">${esc(val)}</b></button>` : '';
   return `<section class="card"><div class="sec-h"><h2>Thống kê dòng họ</h2></div>
     <div class="stats">
       <button class="stat" data-act="slist" data-v="all"><b>${L.length}</b><span>Thành viên</span></button>
@@ -235,7 +247,7 @@ function statsHtml() {
       <button class="stat" data-act="slist" data-v="dead"><b>${dead}</b><span>Đã mất</span></button>
       <button class="stat" data-act="slist" data-v="age"><b>${avg || '—'}</b><span>Tuổi thọ TB</span></button>
     </div>
-    <div class="small muted" style="margin-top:14px">Con cháu trong họ: <button class="link" data-act="slist" data-v="male">${male} nam</button> · <button class="link" data-act="slist" data-v="female">${fem} nữ</button> · <button class="link" data-act="slist" data-v="inlaw">${inlaw.length} dâu, rể</button></div>
+    <div class="small muted" style="margin-top:14px">Con cháu trong họ: <button class="link" data-act="slist" data-v="male">${male} nam</button> · <button class="link" data-act="slist" data-v="female">${fem} nữ</button> · <button class="link" data-act="slist" data-v="inlaw">${inlaw.length} dâu, rể</button>${Object.keys(M.ngoai || {}).length ? ` · <button class="link" data-act="slist" data-v="ngoai">${Object.keys(M.ngoai).length} ngoại tộc</button>` : ''}</div>
     <div class="split" role="img" aria-label="${male} nam, ${fem} nữ, ${inlaw.length} dâu rể"><i style="width:${pct(male)}%;background:#9DB5F0"></i><i style="width:${pct(fem)}%;background:#F2B49A"></i><i style="width:${pct(inlaw.length)}%;background:var(--line)"></i></div>
     <h3 class="small muted" style="margin:16px 0 4px">Số người mỗi đời</h3>
     ${byGen.map(([g, n]) => `<button class="brow" data-act="slist" data-v="gen" data-a="${g}"><span>Đời ${Core.roman(g)}</span><i style="width:${n * 100 / mx}%"></i><span class="n">${n}</span></button>`).join('')}
@@ -268,7 +280,7 @@ function vTree() {
       const kids = M.treeKids(p), isOpen = S.open.has(p.id);
       const sp = (p.spouses || []).map(P).filter(Boolean).map((s) => s.name).join(', ');
       rows.push(`<div class="tn" style="padding-left:${Math.min(depth, 8) * 14}px">${kids.length ? `<button class="tog" data-act="tog" data-id="${esc(p.id)}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Thu gọn' : 'Mở'} con của ${esc(p.name)}">${I.chev}</button>` : '<span class="tog"></span>'}
-        <button class="who" data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span><span class="pname">${esc(p.name)}</span> <span class="gtag">${Core.roman(M.gen[p.id])}</span><br><span class="pmeta">${esc([years(p), sp ? (p.sex === 'F' ? 'chồng: ' : 'vợ: ') + sp : '', kids.length && !isOpen ? kids.length + ' con' : ''].filter(Boolean).join(' · '))}</span></span></button></div>`);
+        <button class="who" data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span><span class="pname">${esc(dn(p))}</span> <span class="gtag">${Core.roman(M.gen[p.id])}</span><br><span class="pmeta">${esc([years(p), sp ? (p.sex === 'F' ? 'chồng: ' : 'vợ: ') + sp : '', kids.length && !isOpen ? kids.length + ' con' : ''].filter(Boolean).join(' · '))}</span></span></button></div>`);
       if (isOpen) kids.forEach((k) => walk(k, depth + 1));
     };
     walk(M.root, 0);
@@ -294,13 +306,14 @@ const DIMS = {
 };
 const CSTYLES = [['card', 'Thẻ ảnh'], ['ngang', 'Ngang'], ['quat', 'Hình quạt'], ['co', 'Cổ truyền']];
 const SIL = (f) => `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="38" r="20" fill="${f ? '#F5C9B3' : '#BFD0F5'}"/><path d="M14 100c2-24 18-36 36-36s34 12 36 36z" fill="${f ? '#F5C9B3' : '#BFD0F5'}"/></svg>`;
-function chartLayout(root, D) {
+function chartLayout(root, D, bloodOnly) {
   const { cw: CW, ch: CH, gx: GX, gy: GY, spg: SPG } = D;
   const M = S.M, w = {}, nodes = [], lines = [];
   const sps = (p) => (D.noSpouse ? [] : (p.spouses || []).map(P).filter((x) => x && !M.blood.has(x.id)));
   const bw = (p) => CW * (1 + sps(p).length) + SPG * sps(p).length;
   const seen = new Set();
-  const measure = (p) => { seen.add(p.id); const ks = M.treeKids(p).filter((k) => !seen.has(k.id)); ks.forEach((k) => seen.add(k.id)); const kw = ks.reduce((a, k) => a + measure(k), 0) + GX * Math.max(0, ks.length - 1); return (w[p.id] = Math.max(bw(p), kw)); };
+  const tk = (p) => M.treeKids(p).filter((k) => !bloodOnly || M.blood.has(k.id));
+  const measure = (p) => { seen.add(p.id); const ks = tk(p).filter((k) => !seen.has(k.id)); ks.forEach((k) => seen.add(k.id)); const kw = ks.reduce((a, k) => a + measure(k), 0) + GX * Math.max(0, ks.length - 1); return (w[p.id] = Math.max(bw(p), kw)); };
   measure(root);
   let maxD = 0;
   const placed = new Set();
@@ -309,7 +322,7 @@ function chartLayout(root, D) {
     const total = w[p.id], b = bw(p), bx = x + (total - b) / 2, y = d * (CH + GY);
     nodes.push({ p, x: bx, y, d, main: true });
     sps(p).forEach((sp, i) => { nodes.push({ p: sp, x: bx + (i + 1) * (CW + SPG), y, d, main: false }); lines.push([bx + (i + 1) * (CW + SPG) - SPG, y + CH * 0.45, bx + (i + 1) * (CW + SPG), y + CH * 0.45, sp.sex === 'F' ? 'f' : 'm']); });
-    const ks = M.treeKids(p).filter((k) => w[k.id] != null && !placed.has(k.id));
+    const ks = tk(p).filter((k) => w[k.id] != null && !placed.has(k.id));
     if (!ks.length) return bx + CW / 2;
     const kw = ks.reduce((a, k) => a + w[k.id], 0) + GX * (ks.length - 1);
     let cx = x + (total - kw) / 2;
@@ -356,9 +369,9 @@ const okPhoto = (p) => { const ph = S.photos[p.id]; return ph && /^data:image\/j
 const yrs = (p) => { const by = p.birth && p.birth.y && !hidden(p) ? (p.birth.approx ? '~' : '') + p.birth.y : ''; const dy = p.death && p.death.y ? p.death.y : ''; return { by, dy }; };
 function cardHtml(n, focus, ox, oy) {
   const p = n.p, ph = okPhoto(p), { by, dy } = yrs(p);
-  return `<button class="cn ${p.sex === 'F' ? 'f' : 'm'} ${n.main ? '' : 'sp'} ${focus ? 'focus' : ''}" style="left:${n.x + ox}px;top:${n.y + oy}px" data-act="person" data-id="${esc(p.id)}">
+  return `<button class="cn ${p.sex === 'F' ? 'f' : 'm'} ${n.main ? '' : 'sp'} ${focus ? 'focus' : ''} ${S.M.ngoai[p.id] ? 'ng' : ''}" style="left:${n.x + ox}px;top:${n.y + oy}px" data-act="person" data-id="${esc(p.id)}">
     <span class="ph">${ph ? `<img src="${ph}" alt="">` : SIL(p.sex === 'F')}</span>
-    <span class="cnt"><b>${esc(p.name)}</b>${by ? `<small>✩ ${esc(by)}</small>` : ''}${dy ? `<small>✝ ${esc(dy)}</small>` : !p.living && !by ? '<small>Đã mất</small>' : ''}</span>${focus ? '<i class="star" aria-hidden="true">★</i>' : ''}</button>`;
+    <span class="cnt"><b>${esc(dn(p))}</b>${by ? `<small>✩ ${esc(by)}</small>` : ''}${dy ? `<small>✝ ${esc(dy)}</small>` : !p.living && !by ? '<small>Đã mất</small>' : ''}</span>${focus ? '<i class="star" aria-hidden="true">★</i>' : ''}</button>`;
 }
 function rangeOf(list) { const ys = list.map((p) => p.birth && p.birth.y).filter(Boolean); return ys.length ? (Math.min(...ys) === Math.max(...ys) ? '' + ys[0] : Math.min(...ys) + ' – ' + Math.max(...ys)) : ''; }
 const BAND = ['#F3B6D3', '#D9C2F5', '#BFD3F7', '#BFE6DA', '#F7DDB0', '#F5C4C4'];
@@ -370,7 +383,8 @@ function chartCard(root, focusOn) {
   let rows = '';
   for (let d = L.minD; d <= L.maxD; d++) {
     const top = L.rowY(d) + 16, col = bandCol(g0 + d), rng = rangeOf(L.nodes.filter((n) => n.d === d).map((n) => n.p));
-    rows += `<div class="band" style="top:${top - D.gy / 2 + 6}px;height:${D.ch + D.gy - 12}px;background:radial-gradient(ellipse at 50% 50%,${col}88 0%,${col}22 55%,transparent 75%)"></div><div class="cl" style="top:${top + D.ch / 2 - 22}px">${rng ? `<span>${esc(rng)}</span>` : ''}<b>Đời ${Core.roman(g0 + d)}</b></div>`;
+    const anyBlood = L.nodes.some((n) => n.d === d && S.M.gen[n.p.id]);
+    rows += `<div class="band" style="top:${top - D.gy / 2 + 6}px;height:${D.ch + D.gy - 12}px;background:radial-gradient(ellipse at 50% 50%,${col}88 0%,${col}22 55%,transparent 75%)"></div><div class="cl" style="top:${top + D.ch / 2 - 22}px">${rng ? `<span>${esc(rng)}</span>` : ''}<b>${anyBlood ? 'Đời ' + Core.roman(g0 + d) : 'Ngoại tộc'}</b></div>`;
   }
   const svg = `<svg class="cs" width="${W}" height="${H}" aria-hidden="true">${L.lines.map(([a, b, c, d, k]) => `<line class="${k}" x1="${a + LBL}" y1="${b + 16}" x2="${c + LBL}" y2="${d + 16}"/>`).join('')}</svg>`;
   return { W, H, html: rows + svg + L.nodes.map((n) => cardHtml(n, focusOn && n.p.id === root.id, LBL, 16)).join('') };
@@ -386,11 +400,11 @@ function chartNgang(root, focusOn) {
   }
   const svg = `<svg class="cs" width="${W}" height="${H}" aria-hidden="true">${L.lines.map(([a, b, c, d, k]) => `<line class="${k}" x1="${b + 16}" y1="${a + TOP}" x2="${d + 16}" y2="${c + TOP}"/>`).join('')}</svg>`;
   const node = (n) => { const p = n.p, ph = okPhoto(p), { by, dy } = yrs(p); const f = focusOn && p.id === root.id;
-    return `<button class="hn ${p.sex === 'F' ? 'f' : 'm'} ${n.main ? '' : 'sp'} ${f ? 'focus' : ''}" style="left:${n.y + 16}px;top:${n.x + TOP}px" data-act="person" data-id="${esc(p.id)}"><span class="hp">${ph ? `<img src="${ph}" alt="">` : SIL(p.sex === 'F')}</span><span class="hx"><b>${esc(p.name)}</b><small>${esc([by && '✩ ' + by, dy && '✝ ' + dy].filter(Boolean).join('  ')) || (n.main ? '' : p.sex === 'F' ? 'vợ' : 'chồng')}</small></span></button>`; };
+    return `<button class="hn ${p.sex === 'F' ? 'f' : 'm'} ${n.main ? '' : 'sp'} ${f ? 'focus' : ''}" style="left:${n.y + 16}px;top:${n.x + TOP}px" data-act="person" data-id="${esc(p.id)}"><span class="hp">${ph ? `<img src="${ph}" alt="">` : SIL(p.sex === 'F')}</span><span class="hx"><b>${esc(dn(p))}</b><small>${esc([by && '✩ ' + by, dy && '✝ ' + dy].filter(Boolean).join('  ')) || (n.main ? '' : p.sex === 'F' ? 'vợ' : 'chồng')}</small></span></button>`; };
   return { W, H, html: heads + svg + L.nodes.map(node).join('') };
 }
 function chartCo(root, focusOn) {
-  const D = DIMS.co, L = chartLayout(root, D), g0 = S.M.gen[root.id] || 1, LB = 64;
+  const D = DIMS.co, L = chartLayout(root, D, true), g0 = S.M.gen[root.id] || 1, LB = 64;
   const W = L.width + LB + 24, H = L.height + 40;
   let rows = '';
   for (let d = L.minD; d <= L.maxD; d++) rows += `<div class="clc" style="top:${L.rowY(d) + 20}px;height:${D.ch}px">第<br>${'一二三四五六七八九十'[g0 + d - 1] || g0 + d}<br>世<small>Đời ${Core.roman(g0 + d)}</small></div>`;
@@ -437,7 +451,7 @@ function chartHtml() {
   const C = st === 'ngang' ? chartNgang(root, focusOn) : st === 'quat' ? chartQuat(root) : st === 'co' ? chartCo(root, focusOn) : chartCard(root, focusOn);
   return `<div class="cstyles" role="group" aria-label="Kiểu sơ đồ">${CSTYLES.map(([k, n]) => `<button data-act="cstyle" data-v="${k}" aria-pressed="${st === k}">${n}</button>`).join('')}</div>
     <div class="chart-tools"><button class="ib2" data-act="zoom" data-v="-1" aria-label="Thu nhỏ">−</button><button class="ib2" data-act="zoom" data-v="1" aria-label="Phóng to">+</button><button class="btn ghost" data-act="zoom" data-v="0">Vừa màn hình</button><button class="btn ghost" data-act="chart-png">${I.down} Tải ảnh</button></div>
-    ${focusOn ? `<div class="wrap"><div class="notice">Đang xem <b>${esc(root.name)}</b>${st === 'quat' ? ' và con cháu' : ': tổ tiên phía trên, con cháu phía dưới'}. <button class="link" data-act="chart-all">Xem cả dòng họ</button></div></div>` : ''}
+    ${focusOn ? `<div class="wrap"><div class="notice">Đang xem <b>${esc(dn(root))}</b>${st === 'quat' ? ' và con cháu' : ': tổ tiên phía trên, con cháu phía dưới'}. <button class="link" data-act="chart-all">Xem cả dòng họ</button></div></div>` : ''}
     <div class="chart-wrap ${C.paper ? 'paper' : ''}" id="chartWrap"><div class="chart-size" id="chartSize" style="width:${C.W}px;height:${C.H}px"><div class="chart" id="chart" style="width:${C.W}px;height:${C.H}px" data-w="${C.W}" data-h="${C.H}" data-style="${st}">${C.html}</div></div></div>
     <p class="small muted" style="padding:0 16px">Dùng hai ngón tay để phóng to, thu nhỏ; kéo để di chuyển. Bấm vào một người để xem chi tiết, rồi chọn “Sơ đồ quanh người này”.</p>`;
 }
@@ -510,6 +524,7 @@ function vMore() {
   if (a) h += `<section class="card" style="padding:4px 14px"><div class="menu">
     ${item('import', I.up, 'Nhập file gia phả', 'File .ged hoặc .zip (kèm ảnh) từ MyFamilyTree')}
     ${item('export', I.down, 'Sao lưu (xuất GEDCOM)', 'Tải toàn bộ gia phả về máy')}
+    ${item('go:hangloat', I.check, 'Chỉnh hàng loạt', 'Điền nơi sinh, quê quán… cho nhiều người một lúc')}
     ${item('go:log', I.hist, 'Nhật ký chỉnh sửa', 'Ai sửa gì, khôi phục khi cần')}
   </div></section>`;
   return h + '</div>';
@@ -535,13 +550,13 @@ function personOptions(sel, ph) {
 }
 function pickBox(side, sel, label) {
   const p = sel && P(sel);
-  if (p) return `<div class="pick"><span class="pmeta">${label}</span><div class="pickp">${avatar(p, 'sm')}<span style="flex:1"><b>${esc(p.name)}</b><br><span class="pmeta">${esc(role(p))}</span></span><button class="btn ghost" data-act="xclear" data-v="${side}">Đổi</button></div></div>`;
+  if (p) return `<div class="pick"><span class="pmeta">${label}</span><div class="pickp">${avatar(p, 'sm')}<span style="flex:1"><b>${esc(dn(p))}</b><br><span class="pmeta">${esc(role(p))}</span></span><button class="btn ghost" data-act="xclear" data-v="${side}">Đổi</button></div></div>`;
   return `<label class="pick"><span class="pmeta">${label}</span><input id="x${side}q" type="search" autocomplete="off" placeholder="Gõ tên, ví dụ: Mùi, Thế, Vân…" value="${esc(S['xq' + side] || '')}"></label><div class="sugg" id="x${side}s">${suggHtml(side)}</div>`;
 }
 function suggHtml(side) {
   const q = (S['xq' + side] || '').trim(); if (!q) return '';
   const res = S.list.filter((p) => Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q) || (S.M.gen[a.id] || 99) - (S.M.gen[b.id] || 99)).slice(0, 8);
-  return res.map((p) => `<button class="prow" data-act="xpick" data-v="${side}" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(p.name)}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px 4px">Không thấy ai tên như vậy.</p>';
+  return res.map((p) => `<button class="prow" data-act="xpick" data-v="${side}" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px 4px">Không thấy ai tên như vậy.</p>';
 }
 function vXungho() {
   let h = bar('Tra cách xưng hô', 'more') + `<div class="wrap pad"><section class="card form" style="padding:16px">${pickBox('A', S.xA, 'Tôi là')}${pickBox('B', S.xB, 'Người cần gọi')}</section>`;
@@ -594,6 +609,76 @@ function vDuyet() {
   return h + '</div>';
 }
 
+/* ---------- Chỉnh hàng loạt ---------- */
+const BK_FIELDS = [
+  ['place', 'Nơi sinh', 'text'], ['queQuan', 'Quê quán', 'text'], ['addr', 'Địa chỉ hiện nay', 'text'], ['burial', 'Nơi an táng', 'text'],
+  ['job', 'Nghề nghiệp', 'text'], ['hocVan', 'Trình độ học vấn', 'hv'], ['living', 'Tình trạng', 'living'],
+];
+function bkMatches() {
+  const M = S.M, b = S.bk, f = b.field;
+  return S.list.filter((p) => {
+    if (b.scope === 'blood' && !M.blood.has(p.id)) return false;
+    if (b.scope === 'family' && !M.gen[p.id]) return false;
+    if (b.gen && M.gen[p.id] !== +b.gen) return false;
+    if (b.chi && M.branch[p.id] !== b.chi) return false;
+    if (b.sex && p.sex !== b.sex) return false;
+    if (b.onlyEmpty) { if (f === 'living') return p.living; const v = p[f]; if (v != null && String(v).trim() !== '') return false; }
+    return true;
+  }).sort((a, c) => (M.gen[a.id] || 99) - (M.gen[c.id] || 99) || ((a.birth && a.birth.y) || 9999) - ((c.birth && c.birth.y) || 9999));
+}
+function vBulk() {
+  if (!S.me.admin || S.sample) return bar('Chỉnh hàng loạt', 'more') + '<div class="wrap pad"><p class="notice">Chỉ người quản lý mới dùng được chức năng này.</p></div>';
+  const M = S.M, b = S.bk, F = BK_FIELDS.find((x) => x[0] === b.field) || BK_FIELDS[0];
+  const list = bkMatches();
+  if (!b.sel || b.selKey !== JSON.stringify([b.field, b.onlyEmpty, b.gen, b.chi, b.sex, b.scope])) { b.sel = new Set(list.map((p) => p.id)); b.selKey = JSON.stringify([b.field, b.onlyEmpty, b.gen, b.chi, b.sex, b.scope]); }
+  const used = {}; S.list.forEach((p) => { const v = p[b.field]; if (v && typeof v === 'string') used[v] = (used[v] || 0) + 1; });
+  const sugg = Object.entries(used).sort((x, y) => y[1] - x[1]).slice(0, 6);
+  const sons = M.rootSons.filter((x) => x.sex !== 'F');
+  const valInput = F[2] === 'hv' ? `<select id="bkVal">${Object.entries(Core.HV).map(([k, v]) => `<option value="${k}" ${b.val === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`
+    : F[2] === 'living' ? `<select id="bkVal"><option value="dead" ${b.val !== 'alive' ? 'selected' : ''}>Đã mất</option><option value="alive" ${b.val === 'alive' ? 'selected' : ''}>Còn sống</option></select>`
+    : `<input id="bkVal" value="${esc(b.val || '')}" placeholder="Gõ giá trị, ví dụ: Hiệp Lực, Ninh Giang, Hải Dương" autocomplete="off">`;
+  return bar('Chỉnh hàng loạt', 'more') + `<div class="wrap pad">
+    <section class="card form" style="padding:16px;gap:10px">
+      <label>1. Chọn thông tin cần điền<select id="bkField">${BK_FIELDS.map(([k, n]) => `<option value="${k}" ${b.field === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>2. Giá trị mới${valInput}</label>
+      ${F[2] === 'text' && sugg.length ? `<div class="acts2">${sugg.map(([v]) => `<button class="pill" style="border:0;min-height:36px;cursor:pointer" data-act="bkuse" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
+      <div class="small muted">3. Lọc người cần điền</div>
+      <label class="chk"><input type="checkbox" id="bkEmpty" ${b.onlyEmpty ? 'checked' : ''}> ${F[2] === 'living' ? 'Chỉ người đang ghi “còn sống”' : 'Chỉ người chưa có thông tin này'}</label>
+      <div class="two"><label>Đời<select id="bkGen"><option value="">Tất cả</option>${Array.from({ length: M.maxGen }, (_, i) => `<option value="${i + 1}" ${+b.gen === i + 1 ? 'selected' : ''}>Đời ${Core.roman(i + 1)}</option>`).join('')}</select></label>
+      <label>Chi<select id="bkChi"><option value="">Tất cả</option>${sons.map((x, i) => `<option value="${esc(x.id)}" ${b.chi === x.id ? 'selected' : ''}>${i ? 'Chi ' + (i + 1) : 'Chi trưởng'} · ${esc(x.name.split(' ').pop())}</option>`).join('')}</select></label></div>
+      <div class="two"><label>Giới tính<select id="bkSex"><option value="">Tất cả</option><option value="M" ${b.sex === 'M' ? 'selected' : ''}>Nam</option><option value="F" ${b.sex === 'F' ? 'selected' : ''}>Nữ</option></select></label>
+      <label>Phạm vi<select id="bkScope"><option value="">Tất cả mọi người</option><option value="family" ${b.scope === 'family' ? 'selected' : ''}>Người trong họ + dâu rể</option><option value="blood" ${b.scope === 'blood' ? 'selected' : ''}>Chỉ người trong họ</option></select></label></div>
+    </section>
+    <section class="card" style="padding:10px 14px">
+      <div class="sec-h" style="margin:4px 0 6px"><h2>${list.length} người phù hợp</h2><span><button class="link" data-act="bkall" data-v="1">Chọn hết</button> · <button class="link" data-act="bkall" data-v="0">Bỏ chọn</button></span></div>
+      <div class="ppl">${list.map((p) => `<label class="prow bkrow"><input type="checkbox" class="bkc" data-id="${esc(p.id)}" ${b.sel.has(p.id) ? 'checked' : ''}>${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p), F[2] === 'living' ? '' : p[b.field] ? 'hiện: ' + (F[2] === 'hv' ? Core.HV[p[b.field]] : p[b.field]) : ''].filter(Boolean).join(' · '))}</span></span></label>`).join('') || '<p class="muted">Không còn ai cần điền. 🎉</p>'}</div>
+    </section>
+    <button class="btn block" data-act="bkapply" id="bkBtn">Áp dụng cho ${b.sel.size} người đã chọn</button>
+    <p class="small muted">Mỗi thay đổi đều ghi vào Nhật ký chỉnh sửa, có thể khôi phục từng người.</p></div>`;
+}
+async function bkApply() {
+  const b = S.bk, F = BK_FIELDS.find((x) => x[0] === b.field);
+  const val = ($('#bkVal') || {}).value;
+  if (F[2] === 'text' && !(val || '').trim()) return alertBox('Chưa có giá trị', '<p>Hãy gõ giá trị cần điền ở bước 2.</p>');
+  const ids = [...b.sel].filter((id) => P(id)); if (!ids.length) return toast('Chưa chọn ai');
+  const shown = F[2] === 'hv' ? Core.HV[val] : F[2] === 'living' ? (val === 'alive' ? 'Còn sống' : 'Đã mất') : val.trim();
+  const ok = await confirmBox('Chỉnh hàng loạt', `<p>Điền <b>${esc(F[1])}: ${esc(shown)}</b> cho <b>${ids.length}</b> người?</p>`, 'Áp dụng');
+  if (!ok) return;
+  const d = $('#dlg'); d.innerHTML = `<h3>Đang lưu…</h3><div class="prog"><i id="ip"></i></div><p class="small muted" id="it">0/${ids.length}</p>`; d.classList.add('on'); $('#dlgScrim').classList.add('on'); d.onclick = null; $('#dlgScrim').onclick = null;
+  let n = 0;
+  try {
+    await pool(ids, 5, async (id) => {
+      const before = clean(P(id)); const after = clean(before); delete after._autoDead;
+      if (F[2] === 'living') { after.living = val === 'alive'; if (after.living) after.death = null; }
+      else after[b.field] = F[2] === 'hv' ? val : val.trim();
+      await S.db.doc('people/' + id).set(after);
+      await S.db.collection('log').add({ at: Date.now(), by: S.me.name || '', summary: F[1] + ' → ' + shown + ': ' + before.name + ' (hàng loạt)', pid: id, before, after });
+      n++; $('#ip').style.width = (n * 100 / ids.length) + '%'; $('#it').textContent = n + '/' + ids.length;
+    });
+  } finally { d.classList.remove('on'); $('#dlgScrim').classList.remove('on'); }
+  b.sel = null; b.val = F[2] === 'text' ? '' : b.val; toast('Đã cập nhật ' + n + ' người'); render();
+}
+
 /* ---------- Nhật ký ---------- */
 function vLog() {
   let h = bar('Nhật ký chỉnh sửa', 'more') + '<div class="wrap pad">';
@@ -614,6 +699,8 @@ function vCaidat() {
       <label>Tên hiển thị<input name="title" value="${esc(st.title || 'Gia Phả Họ Phạm Văn')}"></label>
       <label>Thủy tổ (gốc của phả đồ)<select name="rootId">${personOptions(st.rootId || '', 'Tự động chọn')}</select></label>
       <label>Màu mặc định cho người mới mở<select name="defaultTheme">${THEMES.map(([k, n]) => `<option value="${k}" ${(st.defaultTheme || 'do') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <div class="two"><label>Ghi “Cụ ông / Cụ bà” cho đời từ I đến<select name="titleGen">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(st.titleGen == null ? 3 : +st.titleGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không ghi'}</option>`).join('')}</select></label>
+      <label>Coi như đã mất: đời từ I đến<select name="deadGen">${[0, 1, 2, 3, 4].map((n) => `<option value="${n}" ${(st.deadGen == null ? 3 : +st.deadGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không áp dụng'}</option>`).join('')}</select></label></div>
       <label class="chk"><input type="checkbox" name="hideLiving" ${st.hideLiving ? 'checked' : ''}> Ẩn ngày sinh của người còn sống với người xem</label>
       <button class="btn">Lưu cài đặt</button></form></section>`;
   }
@@ -626,7 +713,7 @@ function personSheet(id) {
   const M = S.M, l = Core.lunarOfDeath(p), g = !p.living ? Core.nextGio(p) : null;
   const fa = P(p.fatherId), mo = P(p.motherId), sps = (p.spouses || []).map(P).filter(Boolean), kids = M.sortKids(M.kidsOf[p.id] || []);
   const cb = confirmsBy()[p.id], age = Core.ageAm(p);
-  const relBtn = (x) => `<button data-act="person" data-id="${esc(x.id)}">${avatar(x, 'sm')}${esc(x.name)}</button>`;
+  const relBtn = (x) => `<button data-act="person" data-id="${esc(x.id)}">${avatar(x, 'sm')}${esc(dn(x))}</button>`;
   const facts = [];
   if (p.tenHuy) facts.push(['Tên húy', p.tenHuy]);
   if (p.tenTu) facts.push(['Tên tự / hiệu', p.tenTu]);
@@ -643,7 +730,7 @@ function personSheet(id) {
   if (p.note && !hidden(p)) facts.push(['Ghi chú', p.note]);
   const alb = safeUrl(p.album);
   const canSug = S.me.canWrite && !S.sample && S.db;
-  openSheet(`<div class="det"><div style="display:flex;gap:14px;align-items:center">${avatar(p, 'lg')}<div><div class="pmeta">${esc(role(p))}</div><h2>${esc(p.name)}</h2><div class="pmeta">${esc(years(p))}${cb ? ` · <span class="pill ok">✓ ${cb.size} người xác nhận</span>` : ''}</div></div></div>
+  openSheet(`<div class="det"><div style="display:flex;gap:14px;align-items:center">${avatar(p, 'lg')}<div><div class="pmeta">${esc(role(p))}</div><h2>${esc(dn(p))}</h2><div class="pmeta">${esc(years(p))}${cb ? ` · <span class="pill ok">✓ ${cb.size} người xác nhận</span>` : ''}</div></div></div>
     <dl class="facts" style="margin-top:16px">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd style="white-space:pre-line">${esc(v)}</dd>`).join('')}</dl>
     ${fa || mo ? `<h3 class="small muted" style="margin:18px 0 8px">Cha mẹ</h3><div class="rel">${[fa, mo].filter(Boolean).map(relBtn).join('')}</div>` : ''}
     ${sps.length ? `<h3 class="small muted" style="margin:18px 0 8px">${p.sex === 'F' ? 'Chồng' : 'Vợ'}</h3><div class="rel">${sps.map(relBtn).join('')}</div>` : ''}
@@ -712,7 +799,7 @@ async function writeLog(summary, pid, before, after) {
 }
 async function savePerson(p, summary) {
   const before = S.M.byId[p.id] ? clean(S.M.byId[p.id]) : null;
-  const doc = clean(p);
+  const doc = clean(p); delete doc._autoDead;
   await S.db.doc('people/' + p.id).set(doc);
   await writeLog(summary || (before ? 'Sửa ' : 'Thêm ') + p.name, p.id, before, doc);
 }
@@ -842,8 +929,8 @@ async function doIcs(list) {
 }
 
 /* ---------- Điều hướng ---------- */
-const VIEWS = { home: vHome, tree: vTree, gio: vGio, more: vMore, xungho: vXungho, duyet: vDuyet, log: vLog, caidat: vCaidat, album: vAlbum };
-const TABOF = { home: 'home', tree: 'tree', gio: 'gio', more: 'more', xungho: 'more', duyet: 'more', log: 'more', caidat: 'more', album: 'more' };
+const VIEWS = { hangloat: vBulk, home: vHome, tree: vTree, gio: vGio, more: vMore, xungho: vXungho, duyet: vDuyet, log: vLog, caidat: vCaidat, album: vAlbum };
+const TABOF = { hangloat: 'more', home: 'home', tree: 'tree', gio: 'gio', more: 'more', xungho: 'more', duyet: 'more', log: 'more', caidat: 'more', album: 'more' };
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else render(); }
 function render(keepFocus) {
   const v = VIEWS[S.view] ? S.view : 'home';
@@ -859,11 +946,20 @@ addEventListener('hashchange', route);
 
 /* ---------- Sự kiện ---------- */
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'bkVal') S.bk.val = e.target.value;
   if (e.target.id === 'q') { S.q = e.target.value; render(true); }
   if (e.target.id === 'xAq' || e.target.id === 'xBq') { const side = e.target.id[1]; S['xq' + side] = e.target.value; const box = $('#x' + side + 's'); if (box) box.innerHTML = suggHtml(side); }
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.id === 'bkField') { S.bk.field = t.value; S.bk.val = t.value === 'hocVan' ? 'tieuhoc' : t.value === 'living' ? 'dead' : ''; render(); }
+  if (t.id === 'bkEmpty') { S.bk.onlyEmpty = t.checked; render(); }
+  if (t.id === 'bkGen') { S.bk.gen = t.value; render(); }
+  if (t.id === 'bkChi') { S.bk.chi = t.value; render(); }
+  if (t.id === 'bkSex') { S.bk.sex = t.value; render(); }
+  if (t.id === 'bkScope') { S.bk.scope = t.value; render(); }
+  if (t.id === 'bkVal') S.bk.val = t.value;
+  if (t.classList && t.classList.contains('bkc')) { t.checked ? S.bk.sel.add(t.dataset.id) : S.bk.sel.delete(t.dataset.id); const bb = $('#bkBtn'); if (bb) bb.textContent = 'Áp dụng cho ' + S.bk.sel.size + ' người đã chọn'; }
   if (t.id === 'xA') { S.xA = t.value; ls.set('gp-me', t.value); render(); }
   if (t.id === 'xB') { S.xB = t.value; render(); }
   if (t.id === 'optBig') { ls.set('gp-big', t.checked); applyTheme(); }
@@ -875,7 +971,7 @@ document.addEventListener('submit', (e) => {
   const kind = f.dataset.form;
   if (kind === 'person') guard(submitPerson)(f);
   if (kind === 'settings') guard(async () => {
-    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked });
+    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, deadGen: +f.elements.deadGen.value });
     await S.db.doc('settings/main').set(st); toast('Đã lưu cài đặt');
   })();
   if (kind === 'admin') guard(async () => {
@@ -959,6 +1055,10 @@ document.addEventListener('click', (e) => {
     xclear: () => { const side = b.dataset.v; S['x' + side] = ''; render(); setTimeout(() => { const n = $('#x' + side + 'q'); n && n.focus(); }, 30); },
     xswap: () => { [S.xA, S.xB] = [S.xB, S.xA]; render(); },
     pmode: () => { S.provMode = b.dataset.v; render(); },
+    bkuse: () => { S.bk.val = b.dataset.v; const i = $('#bkVal'); if (i) i.value = b.dataset.v; },
+    bkall: () => { if (b.dataset.v === '1') S.bk.sel = new Set(bkMatches().map((p) => p.id)); else S.bk.sel = new Set(); render(); },
+    bkapply: guard(bkApply),
+    bkfrom: () => { S.bk.field = b.dataset.v; S.bk.onlyEmpty = true; S.bk.sel = null; closeSheet(); go('hangloat'); },
     slist: () => statSheet(b.dataset.v, b.dataset.a),
     cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },
@@ -1025,7 +1125,7 @@ applyTheme(); rebuild(); route();
 (() => {
   const cfg = window.GP_CONFIG;
   if (!cfg || !cfg.firebase || !cfg.firebase.apiKey || !window.firebase) {
-    if (window.GP_PREVIEW) { S.list = window.GP_PREVIEW.list; S.photos = window.GP_PREVIEW.photos || {}; S.sample = false; S.db = { preview: true }; rebuild(); }
+    if (window.GP_PREVIEW) { S.list = window.GP_PREVIEW.list; S.photos = window.GP_PREVIEW.photos || {}; S.sample = false; S.db = { preview: true }; S.me.admin = !!window.GP_PREVIEW.admin; rebuild(); }
     else S.db = null;
     S.loaded = true; render(); return;
   }

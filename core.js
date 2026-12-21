@@ -380,24 +380,31 @@ const Core = (() => {
       let best = -1;
       list.forEach((p) => { if (!byId[p.fatherId] && !byId[p.motherId]) { const c = count(p.id, new Set()); descCount[p.id] = c; if (c > best || (c === best && p.sex === 'M' && root && root.sex !== 'M')) { best = c; root = p; } } });
     }
-    const blood = new Set(), gen = {}, branch = {};
-    const treeKids = (p) => sortKids((kidsOf[p.id] || []).filter((k) => k.fatherId === p.id || !(k.fatherId && blood.has(k.fatherId)) || !byId[k.fatherId]));
+    const blood = new Set(), gen = {}, branch = {}, ngoai = {};
     if (root) {
+      // Đời chỉ tính theo con trai: con (cả trai, gái) của người nam trong họ là người trong họ;
+      // con của con gái là ngoại tộc, không đánh số đời.
       const q = [root]; blood.add(root.id); gen[root.id] = 1;
       while (q.length) {
         const p = q.shift();
+        if (p.sex === 'F' && p.id !== root.id) continue;
         for (const k of (kidsOf[p.id] || [])) {
           if (blood.has(k.id)) continue;
+          if (k.fatherId !== p.id && k.fatherId && byId[k.fatherId]) continue; // chỉ đi theo đường cha
           blood.add(k.id); gen[k.id] = gen[p.id] + 1;
           branch[k.id] = gen[p.id] === 1 ? k.id : branch[p.id];
           q.push(k);
         }
       }
-      list.forEach((p) => { if (!blood.has(p.id)) { const s = (p.spouses || []).find((x) => blood.has(x)); if (s) { gen[p.id] = gen[s]; branch[p.id] = branch[s]; } } });
+      // ngoại tộc: hậu duệ của con gái trong họ
+      const nq = [];
+      list.forEach((p) => { if (blood.has(p.id) && p.sex === 'F') (kidsOf[p.id] || []).forEach((k) => { if (!blood.has(k.id) && !ngoai[k.id]) { ngoai[k.id] = { via: p.id, depth: 1 }; nq.push(k); } }); });
+      while (nq.length) { const p = nq.shift(); (kidsOf[p.id] || []).forEach((k) => { if (!blood.has(k.id) && !ngoai[k.id]) { ngoai[k.id] = { via: ngoai[p.id].via, depth: ngoai[p.id].depth + 1 }; nq.push(k); } }); }
+      list.forEach((p) => { if (!blood.has(p.id) && !ngoai[p.id]) { const s = (p.spouses || []).find((x) => blood.has(x)); if (s) { gen[p.id] = gen[s]; branch[p.id] = branch[s]; } else { const n = (p.spouses || []).find((x) => ngoai[x]); if (n) ngoai[p.id] = Object.assign({ spouse: true }, ngoai[n]); } } });
     }
     const maxGen = Math.max(0, ...Object.values(gen));
     const rootSons = root ? sortKids(kidsOf[root.id] || []) : [];
-    return { byId, kidsOf, root, blood, gen, branch, maxGen, rootSons, sortKids, treeKids: (p) => sortKids((kidsOf[p.id] || []).filter((k) => k.fatherId === p.id || !byId[k.fatherId] || !blood.has(k.fatherId))) };
+    return { byId, kidsOf, root, blood, gen, branch, ngoai, maxGen, rootSons, sortKids, treeKids: (p) => sortKids((kidsOf[p.id] || []).filter((k) => k.fatherId === p.id || !byId[k.fatherId] || !blood.has(k.fatherId))) };
   }
   function ageAm(p) { return p.birth && p.birth.y && p.death && p.death.y ? p.death.y - p.birth.y + 1 : null; }
   function lunarOfDeath(p) {
