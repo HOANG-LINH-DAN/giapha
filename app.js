@@ -670,10 +670,22 @@ function noticeSample() { alertBox('Chưa dùng được', S.sample ? '<p>Đây 
 /* ---------- Khởi động (Firebase) ---------- */
 async function signIn() {
   const prov = new firebase.auth.GoogleAuthProvider();
-  try { await firebase.auth().signInWithPopup(prov); }
+  prov.setCustomParameters({ prompt: 'select_account' });
+  toast('Đang mở đăng nhập Google…');
+  try { await firebase.auth().signInWithPopup(prov); toast('Đã đăng nhập'); }
   catch (e) {
-    if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { try { await firebase.auth().signInWithRedirect(prov); } catch (_) {} }
-    else if (e && e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') alertBox('Chưa đăng nhập được', '<p>Vui lòng thử lại. Nếu vẫn lỗi, hãy mở trang bằng Safari hoặc Chrome (không mở trong Zalo).</p>');
+    const code = (e && e.code) || 'unknown';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/web-storage-unsupported') { try { await firebase.auth().signInWithRedirect(prov); return; } catch (_) {} }
+    const MSG = {
+      'auth/unauthorized-domain': 'Firebase chưa cho phép tên miền <b>' + esc(location.hostname) + '</b>. Vào Firebase → Authentication → Settings → Authorized domains → Add domain và thêm đúng tên miền này.',
+      'auth/operation-not-allowed': 'Đăng nhập Google chưa được bật. Vào Firebase → Authentication → Sign-in method → Google → Enable → Save.',
+      'auth/configuration-not-found': 'Authentication chưa được khởi tạo. Vào Firebase → Authentication → bấm Get started, rồi bật Google.',
+      'auth/popup-blocked': 'Trình duyệt đã chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên (pop-up) rồi thử lại.',
+      'auth/network-request-failed': 'Không kết nối được mạng. Vui lòng thử lại.',
+      'auth/internal-error': 'Có lỗi khi mở đăng nhập. Nếu bạn đang mở trong Zalo hoặc Messenger, hãy mở bằng Safari hoặc Chrome.',
+    };
+    alertBox('Chưa đăng nhập được', `<p>${MSG[code] || 'Vui lòng thử lại. Nếu vẫn lỗi, hãy mở trang bằng Safari hoặc Chrome (không mở trong Zalo).'}</p><p class="small muted">Mã lỗi: ${esc(code)}</p>`);
   }
 }
 function updateRole() {
@@ -690,6 +702,7 @@ applyTheme(); rebuild(); route();
     S.loaded = true; render(); return;
   }
   firebase.initializeApp(cfg.firebase);
+  firebase.auth().getRedirectResult().catch((e) => { if (e && e.code) alertBox('Chưa đăng nhập được', `<p class="small muted">Mã lỗi: ${esc(e.code)}</p>`); });
   const db = firebase.firestore(); S.db = db; S.admins = [];
   const timer = setTimeout(() => { if (!S.loaded) { S.loaded = true; render(); } }, 10000);
   let unLog = null;
