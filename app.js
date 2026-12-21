@@ -724,7 +724,7 @@ function personSheet(id) {
   const ed = Core.eduText(p); if (ed && !hidden(p)) facts.push(['Học vấn', ed.text + (ed.auto ? ' (tự tính theo năm sinh)' : '')]);
   const jb = Core.jobText(p); if (jb) facts.push(['Nghề nghiệp', jb.text + (p.workPlace ? ' · ' + p.workPlace : '') + (jb.auto ? ' (tự tính)' : '')]);
   if (p.birth && p.birth.y) facts.push(['Sinh', hidden(p) ? 'Đã ẩn' : Core.fmtDate(p.birth) + (Core.lunarText(p.birth) ? '\nÂm lịch: ' + Core.lunarText(p.birth) : '')]);
-  if (!p.living) facts.push(['Mất', (p.death && p.death.y ? Core.fmtDate(p.death) : 'Chưa rõ') + (age ? ' · hưởng thọ ' + age + ' tuổi' : '') + (p.death && Core.lunarText(p.death) ? '\nÂm lịch: ' + Core.lunarText(p.death) : '')]);
+  if (!p.living) facts.push(['Mất', (p.death && p.death.y ? Core.fmtDate(p.death) : 'Đã mất, chưa rõ năm') + (age ? ' · hưởng thọ ' + age + ' tuổi' : '') + (p.death && Core.lunarText(p.death) ? '\nÂm lịch: ' + Core.lunarText(p.death) : '')]);
   if (l) facts.push(['Ngày giỗ', l.d + ' tháng ' + Core.thangTen(l.m) + ' âm lịch' + (g ? '\nLần tới: ' + g.solar.d + '/' + g.solar.m + '/' + g.solar.y + ' dương lịch' : '')]);
   if (p.burial) facts.push(['An táng', p.burial]);
   if (p.note && !hidden(p)) facts.push(['Ghi chú', p.note]);
@@ -741,7 +741,7 @@ function personSheet(id) {
       <button class="btn ghost" data-act="xh-with" data-id="${esc(p.id)}">${I.users} Xưng hô</button>
       <button class="btn ghost" data-act="chart-from" data-id="${esc(p.id)}">Sơ đồ quanh người này</button>
     </div>
-    ${S.me.admin && !S.sample ? `<div class="acts2" style="margin-top:10px"><button class="btn" data-act="edit" data-id="${esc(p.id)}">Sửa thông tin</button><button class="btn ghost" data-act="add-child" data-id="${esc(p.id)}">${I.plus} Thêm con</button><button class="btn ghost" data-act="add-spouse" data-id="${esc(p.id)}">${I.plus} Thêm ${p.sex === 'F' ? 'chồng' : 'vợ'}</button><button class="btn ghost" data-act="photo" data-id="${esc(p.id)}">${I.photo} ${S.photos[p.id] ? 'Đổi ảnh' : 'Thêm ảnh'}</button><button class="btn ghost" data-act="del" data-id="${esc(p.id)}">Xóa</button></div>`
+    ${S.me.admin && !S.sample ? `<div class="acts2" style="margin-top:10px"><button class="btn" data-act="edit" data-id="${esc(p.id)}">Sửa thông tin</button><button class="btn ghost" data-act="add-child" data-id="${esc(p.id)}">${I.plus} Thêm con</button><button class="btn ghost" data-act="add-spouse" data-id="${esc(p.id)}">${I.plus} Thêm ${p.sex === 'F' ? 'chồng' : 'vợ'}</button>${p.living ? `<button class="btn ghost" data-act="markdead" data-id="${esc(p.id)}">✝ Đánh dấu đã mất</button>` : ''}<button class="btn ghost" data-act="photo" data-id="${esc(p.id)}">${I.photo} ${S.photos[p.id] ? 'Đổi ảnh' : 'Thêm ảnh'}</button><button class="btn ghost" data-act="del" data-id="${esc(p.id)}">Xóa</button></div>`
       : canSug ? `<div class="acts2" style="margin-top:10px"><button class="btn ok" data-act="confirm" data-id="${esc(p.id)}">${I.check} Thông tin đúng</button><button class="btn" data-act="suggest" data-id="${esc(p.id)}">Đề xuất sửa</button><button class="btn ghost" data-act="suggest-child" data-id="${esc(p.id)}">${I.plus} Bổ sung con</button></div>` : S.db && !S.sample && !S.me.signedIn ? `<div class="notice" style="margin-top:14px">Thông tin này đúng hay cần sửa? Đăng nhập để xác nhận hoặc đề xuất sửa.<div class="acts2" style="margin-top:10px"><button class="btn" data-act="login">Đăng nhập Google</button></div></div>` : ''}
   </div>`);
 }
@@ -764,10 +764,12 @@ function personForm(mode, p, ctx) {
     <label>Trường<input name="truong" value="${esc(p.truong || '')}" placeholder="ví dụ: Đại học Thương Mại"></label>
     <label>Địa chỉ hiện nay (xã/phường, huyện, tỉnh)<input name="addr" value="${esc(p.addr || '')}" placeholder="ví dụ: Hiệp Lực, Ninh Giang, Hải Dương"></label>
     <label>Ngày sinh (dương lịch)<input name="birth" value="${esc(d2(p.birth))}" placeholder="ngày/tháng/năm hoặc chỉ năm"></label>
-    <label class="chk"><input type="checkbox" name="living" ${p.living ? 'checked' : ''}> Còn sống</label>
+    <label class="chk"><input type="checkbox" name="dead" id="fDead" ${!p.living ? 'checked' : ''}> Đã mất <span class="small muted">(không tích nghĩa là còn sống)</span></label>
+    <div id="deathBox" class="form" style="padding:0;gap:12px;${p.living ? 'display:none' : ''}"><p class="small muted" style="margin:0">Không biết năm mất thì chỉ cần tích “Đã mất”, để trống các ô dưới.</p>
     <label>Ngày mất (dương lịch)<input name="death" value="${esc(d2(p.death))}" placeholder="ngày/tháng/năm"></label>
     <label>Ngày mất âm lịch (ngày/tháng/năm)<input name="lunarDeath" value="${p.lunarDeath ? p.lunarDeath.d + '/' + p.lunarDeath.m + (p.lunarDeath.y ? '/' + p.lunarDeath.y : '') : ''}" placeholder="ví dụ 6/9/2010 — có năm thì app tự tính ngày dương"></label>
     <label>Nơi an táng<input name="burial" value="${esc(p.burial || '')}"></label>
+    </div>
     <div class="two"><label>Cha<select name="fatherId">${personOptions(p.fatherId || (ctx && ctx.fatherId) || '', '— Không rõ —')}</select></label>
     <label>Mẹ<select name="motherId">${personOptions(p.motherId || (ctx && ctx.motherId) || '', '— Không rõ —')}</select></label></div>
     <label>Link album ảnh (Google Photos)<input name="album" type="url" inputmode="url" value="${esc(p.album || '')}" placeholder="https://photos.app.goo.gl/…"></label>
@@ -777,7 +779,7 @@ function personForm(mode, p, ctx) {
 }
 function readForm(f) {
   const v = (n) => (f.elements[n] ? f.elements[n].value.trim() : '');
-  const living = f.elements.living.checked;
+  const living = !f.elements.dead.checked;
   const ld = v('lunarDeath').match(/(\d{1,2})\D+(\d{1,2})(?:\D+(\d{3,4}))?/);
   return {
     name: v('name'), sex: v('sex'), order: +v('order') || 0, tenHuy: v('tenHuy'), tenTu: v('tenTu'), nick: v('nick'), job: v('job'), place: v('place'), addr: v('addr'), queQuan: v('queQuan'), hocVan: v('hocVan'), lopHoc: v('lopHoc'), truong: v('truong'),
@@ -952,6 +954,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.id === 'fDead') { const bx = $('#deathBox'); if (bx) bx.style.display = t.checked ? '' : 'none'; }
   if (t.id === 'bkField') { S.bk.field = t.value; S.bk.val = t.value === 'hocVan' ? 'tieuhoc' : t.value === 'living' ? 'dead' : ''; render(); }
   if (t.id === 'bkEmpty') { S.bk.onlyEmpty = t.checked; render(); }
   if (t.id === 'bkGen') { S.bk.gen = t.value; render(); }
@@ -1059,6 +1062,7 @@ document.addEventListener('click', (e) => {
     bkall: () => { if (b.dataset.v === '1') S.bk.sel = new Set(bkMatches().map((p) => p.id)); else S.bk.sel = new Set(); render(); },
     bkapply: guard(bkApply),
     bkfrom: () => { S.bk.field = b.dataset.v; S.bk.onlyEmpty = true; S.bk.sel = null; closeSheet(); go('hangloat'); },
+    markdead: guard(async () => { const q = clean(P(id)); delete q._autoDead; q.living = false; await savePerson(q, 'Đánh dấu đã mất: ' + q.name); toast('Đã cập nhật'); personSheet(id); }),
     slist: () => statSheet(b.dataset.v, b.dataset.a),
     cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },
