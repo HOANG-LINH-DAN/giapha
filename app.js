@@ -27,7 +27,7 @@ const S = {
   settings: {}, sugg: {}, logs: [], names: {}, photos: {},
   me: { id: null, name: '', admin: false, canWrite: false, signedIn: false },
   db: null, user: null, dl: null,
-  view: 'home', q: '', treeMode: 'chart', chartRoot: null, chartScale: 0, chartStyle: ls.get('gp-cstyle', 'card'), open: new Set(), xA: ls.get('gp-me', ''), xB: '',
+  provMode: 'o', view: 'home', q: '', treeMode: 'chart', chartRoot: null, chartScale: 0, chartStyle: ls.get('gp-cstyle', 'card'), open: new Set(), xA: ls.get('gp-me', ''), xB: '',
 };
 const THEMES = [
   ['do', 'Đỏ son – vàng kim', '#7A1712', '#D9A84B'], ['ngoc', 'Xanh ngọc bích', '#0F5E56', '#C9A24A'],
@@ -119,8 +119,8 @@ function vHome() {
     <div class="wrap lift">
     <label class="search">${I.search}<input id="q" type="search" placeholder="Tìm người thân theo tên…" aria-label="Tìm thành viên" value="${esc(S.q)}" autocomplete="off"></label>`;
   if (S.q.trim()) {
-    const f = Core.fold(S.q.trim());
-    const res = S.list.filter((p) => Core.fold(p.name + ' ' + (p.tenHuy || '') + ' ' + (p.tenTu || '')).includes(f)).slice(0, 60);
+    const q = S.q.trim();
+    const res = S.list.filter((p) => Core.nameMatch(p.name, q) || Core.nameMatch((p.tenHuy || '') + ' ' + (p.tenTu || '') + ' ' + (p.nick || ''), q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 60);
     h += `<section class="card"><div class="sec-h"><h2>Kết quả</h2><span class="muted small">${res.length} người</span></div><div class="ppl">${res.map((p) => prow(p)).join('') || '<p class="muted">Không tìm thấy ai.</p>'}</div></section></div>`;
     return h;
   }
@@ -154,9 +154,18 @@ function noticeHtml() {
   return '';
 }
 
+function queOf(p, depth = 0) { // quê quán: tự ghi, hoặc theo dòng cha
+  if (p.queQuan) return { text: p.queQuan, from: depth ? 'cha ông' : '' };
+  if (depth > 8) return null;
+  const f = P(p.fatherId); if (f && S.M.blood.has(f.id)) { const r = queOf(f, depth + 1); if (r) return { text: r.text, from: 'cha ông' }; }
+  if (depth === 0 && !S.M.blood.has(p.id)) return null;
+  return null;
+}
 /* ---------- Thống kê ---------- */
-function province(p) {
-  const raw = (p.addr || p.place || '').trim(); if (!raw) return '';
+function province(p, mode) {
+  mode = mode || S.provMode;
+  const q = queOf(p);
+  const raw = ((mode === 'que' ? q && q.text : mode === 'sinh' ? p.place : p.addr) || '').trim(); if (!raw) return '';
   const parts = raw.split(/[,.;]/).map((x) => x.trim()).filter((x) => x && !/^vi[eệ]t nam$/i.test(x));
   let t = parts[parts.length - 1] || '';
   t = t.replace(/^(tỉnh|tp\.?|thành phố)\s*/i, '');
@@ -183,7 +192,7 @@ function statPeople(kind, arg) {
     case 'gio': return { t: 'Ngày giỗ trong tháng ' + Core.thangTen(tl.m) + ' (âm lịch)', list: L.filter((p) => { const l = !p.living && Core.lunarOfDeath(p); return l && l.m === tl.m; }).sort((a, b) => Core.lunarOfDeath(a).d - Core.lunarOfDeath(b).d), ex: (p) => { const l = Core.lunarOfDeath(p), g = Core.nextGio(p); return 'ngày ' + l.d + '/' + l.m + ' âm' + (g ? ' · ' + g.solar.d + '/' + g.solar.m + ' dương' : ''); } };
     case 'bday': return { t: 'Sinh nhật tháng ' + (now.getMonth() + 1), list: L.filter((p) => p.living && p.birth && p.birth.m === now.getMonth() + 1 && !hidden(p)).sort((a, b) => (a.birth.d || 0) - (b.birth.d || 0)), ex: (p) => (p.birth.d ? 'ngày ' + p.birth.d + '/' + p.birth.m : '') + (p.birth.y && !p.birth.approx ? ' · tròn ' + (yr - p.birth.y) + ' tuổi' : '') };
     case 'photo': return { t: 'Người đã có ảnh', list: byGen(L.filter((p) => S.photos[p.id])) };
-    case 'prov': return { t: arg ? 'Quê / nơi ở: ' + arg : 'Chưa có thông tin quê, nơi ở', list: byGen(L.filter((p) => province(p) === arg)), ex: (p) => p.addr || p.place || '' };
+    case 'prov': { const nm = { o: 'Nơi ở', que: 'Quê quán', sinh: 'Nơi sinh' }[S.provMode]; return { t: arg ? nm + ': ' + arg : 'Chưa có thông tin ' + nm.toLowerCase(), list: byGen(L.filter((p) => province(p) === arg)), ex: (p) => (S.provMode === 'que' ? (queOf(p) || {}).text : S.provMode === 'sinh' ? p.place : p.addr) || '' }; }
     case 'elder': return { t: 'Người cao tuổi (còn sống)', list: L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => a.birth.y - b.birth.y).slice(0, 30), ex: (p) => yr - p.birth.y + 1 + ' tuổi' };
     case 'young': return { t: 'Các cháu nhỏ tuổi nhất', list: L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => b.birth.y - a.birth.y).slice(0, 30), ex: (p) => 'sinh ' + p.birth.y };
   }
@@ -231,7 +240,7 @@ function statsHtml() {
     <h3 class="small muted" style="margin:16px 0 4px">Số người mỗi đời</h3>
     ${byGen.map(([g, n]) => `<button class="brow" data-act="slist" data-v="gen" data-a="${g}"><span>Đời ${Core.roman(g)}</span><i style="width:${n * 100 / mx}%"></i><span class="n">${n}</span></button>`).join('')}
     ${byChi.length > 1 ? `<h3 class="small muted" style="margin:16px 0 4px">Theo chi</h3>${byChi.map(([t, s, n]) => `<button class="brow" data-act="slist" data-v="chi" data-a="${esc(s.id)}"><span>${t}</span><i style="width:${n * 100 / mxc}%;background:var(--pri)"></i><span class="n">${n}</span></button>`).join('')}` : ''}
-    ${provs.length ? `<h3 class="small muted" style="margin:16px 0 4px">Quê quán, nơi ở theo tỉnh</h3>${provs.map(([t, n]) => `<button class="brow" data-act="slist" data-v="prov" data-a="${esc(t)}"><span>${esc(t || 'Chưa rõ')}</span><i style="width:${n * 100 / mxp}%;background:${t ? '#8B6FD6' : 'var(--line)'}"></i><span class="n">${n}</span></button>`).join('')}` : ''}
+    ${provs.length ? `<h3 class="small muted" style="margin:16px 0 6px">Theo tỉnh</h3><div class="seg" role="group" aria-label="Thống kê theo" style="margin-bottom:6px">${[['o', 'Nơi ở'], ['que', 'Quê quán'], ['sinh', 'Nơi sinh']].map(([k, n]) => `<button data-act="pmode" data-v="${k}" aria-pressed="${S.provMode === k}">${n}</button>`).join('')}</div>${provs.map(([t, n]) => `<button class="brow" data-act="slist" data-v="prov" data-a="${esc(t)}"><span>${esc(t || 'Chưa rõ')}</span><i style="width:${n * 100 / mxp}%;background:${t ? '#8B6FD6' : 'var(--line)'}"></i><span class="n">${n}</span></button>`).join('')}` : ''}
     <div class="facts2">
       ${fact(elder, 'Cao tuổi nhất (còn sống)', elder ? yr - elder.birth.y + 1 + ' tuổi' : '')}${elder ? '<button class="link" data-act="slist" data-v="elder" style="align-self:flex-end">Xem các cụ cao tuổi →</button>' : ''}
       ${fact(longest, 'Thọ nhất', longest ? Core.ageAm(longest) + ' tuổi' : '')}
@@ -524,25 +533,35 @@ function personOptions(sel, ph) {
   const arr = S.list.slice().sort((a, b) => (S.M.gen[a.id] || 99) - (S.M.gen[b.id] || 99) || a.name.localeCompare(b.name, 'vi'));
   return `<option value="">${esc(ph)}</option>` + arr.map((p) => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}${S.M.gen[p.id] ? ' (đời ' + S.M.gen[p.id] + ')' : ''}</option>`).join('');
 }
+function pickBox(side, sel, label) {
+  const p = sel && P(sel);
+  if (p) return `<div class="pick"><span class="pmeta">${label}</span><div class="pickp">${avatar(p, 'sm')}<span style="flex:1"><b>${esc(p.name)}</b><br><span class="pmeta">${esc(role(p))}</span></span><button class="btn ghost" data-act="xclear" data-v="${side}">Đổi</button></div></div>`;
+  return `<label class="pick"><span class="pmeta">${label}</span><input id="x${side}q" type="search" autocomplete="off" placeholder="Gõ tên, ví dụ: Mùi, Thế, Vân…" value="${esc(S['xq' + side] || '')}"></label><div class="sugg" id="x${side}s">${suggHtml(side)}</div>`;
+}
+function suggHtml(side) {
+  const q = (S['xq' + side] || '').trim(); if (!q) return '';
+  const res = S.list.filter((p) => Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q) || (S.M.gen[a.id] || 99) - (S.M.gen[b.id] || 99)).slice(0, 8);
+  return res.map((p) => `<button class="prow" data-act="xpick" data-v="${side}" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(p.name)}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px 4px">Không thấy ai tên như vậy.</p>';
+}
 function vXungho() {
-  let h = bar('Tra cách xưng hô', 'more') + `<div class="wrap pad"><section class="card form" style="padding:16px">
-    <label>Tôi là<select id="xA">${personOptions(S.xA, '— Chọn mình —')}</select></label>
-    <label>Người cần gọi<select id="xB">${personOptions(S.xB, '— Chọn người —')}</select></label></section>`;
+  let h = bar('Tra cách xưng hô', 'more') + `<div class="wrap pad"><section class="card form" style="padding:16px">${pickBox('A', S.xA, 'Tôi là')}${pickBox('B', S.xB, 'Người cần gọi')}</section>`;
   if (S.xA && S.xB && P(S.xA) && P(S.xB)) {
     const r = Core.relation(S.M, S.xA, S.xB), r2 = Core.relation(S.M, S.xB, S.xA);
     h += `<section class="card"><div class="muted small">${esc(P(S.xA).name)} gọi ${esc(P(S.xB).name)} là</div><div class="big-call">${esc(r.call)}</div>${r.note ? `<p class="small muted" style="margin:4px 0 0">${esc(r.note)}</p>` : ''}
-      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><div class="muted small">Ngược lại, ${esc(P(S.xB).name)} gọi ${esc(P(S.xA).name)} là</div><div class="serif" style="font-size:1.3rem;font-weight:700">${esc(r2.call)}</div></section>
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><div class="muted small">Ngược lại, ${esc(P(S.xB).name)} gọi ${esc(P(S.xA).name)} là</div><div class="serif" style="font-size:1.3rem;font-weight:700">${esc(r2.call)}</div>
+      <button class="btn ghost" style="margin-top:12px" data-act="xswap">Đổi chiều</button></section>
       <p class="small muted">Cách gọi theo miền Bắc. Mỗi vùng và mỗi gia đình có thể gọi khác một chút.</p>`;
   }
   return h + '</div>';
 }
 
 /* ---------- Duyệt ---------- */
-const FIELD = { addr: 'Nơi ở', nick: 'Tên thường gọi', job: 'Nghề nghiệp', place: 'Quê / nơi sinh', name: 'Họ tên', sex: 'Giới tính', tenHuy: 'Tên húy', tenTu: 'Tên tự', birth: 'Ngày sinh', death: 'Ngày mất', lunarDeath: 'Ngày giỗ (âm)', living: 'Còn sống', burial: 'An táng', note: 'Ghi chú', fatherId: 'Cha', motherId: 'Mẹ', album: 'Album ảnh', order: 'Con thứ' };
+const FIELD = { queQuan: 'Quê quán', hocVan: 'Trình độ học vấn', lopHoc: 'Học đến lớp', truong: 'Trường', addr: 'Nơi ở', nick: 'Tên thường gọi', job: 'Nghề nghiệp', place: 'Nơi sinh', name: 'Họ tên', sex: 'Giới tính', tenHuy: 'Tên húy', tenTu: 'Tên tự', birth: 'Ngày sinh', death: 'Ngày mất', lunarDeath: 'Ngày giỗ (âm)', living: 'Còn sống', burial: 'An táng', note: 'Ghi chú', fatherId: 'Cha', motherId: 'Mẹ', album: 'Album ảnh', order: 'Con thứ' };
 function showVal(k, v) {
   if (v == null || v === '') return '—';
   if (k === 'birth' || k === 'death') return Core.fmtDate(v) || '—';
   if (k === 'lunarDeath') return v.d + '/' + v.m + (v.y ? '/' + v.y : '') + ' âm lịch';
+  if (k === 'hocVan') return Core.HV[v] || v;
   if (k === 'living') return v ? 'Còn sống' : 'Đã mất';
   if (k === 'sex') return v === 'F' ? 'Nữ' : v === 'M' ? 'Nam' : '—';
   if (k === 'fatherId' || k === 'motherId') return P(v) ? P(v).name : '—';
@@ -612,9 +631,11 @@ function personSheet(id) {
   if (p.tenHuy) facts.push(['Tên húy', p.tenHuy]);
   if (p.tenTu) facts.push(['Tên tự / hiệu', p.tenTu]);
   if (p.nick) facts.push(['Tên thường gọi', p.nick]);
-  if (p.place && !hidden(p)) facts.push(['Quê / nơi sinh', p.place]);
+  const qq = queOf(p); if (qq) facts.push(['Quê quán', qq.text + (qq.from ? ' (theo ' + qq.from + ')' : '')]);
+  if (p.place && !hidden(p)) facts.push(['Nơi sinh', p.place]);
   if (p.addr && !hidden(p)) facts.push(['Nơi ở', p.addr]);
-  if (p.job) facts.push(['Nghề nghiệp', p.job + (p.workPlace ? ' · ' + p.workPlace : '')]);
+  const ed = Core.eduText(p); if (ed && !hidden(p)) facts.push(['Học vấn', ed.text + (ed.auto ? ' (tự tính theo năm sinh)' : '')]);
+  const jb = Core.jobText(p); if (jb) facts.push(['Nghề nghiệp', jb.text + (p.workPlace ? ' · ' + p.workPlace : '') + (jb.auto ? ' (tự tính)' : '')]);
   if (p.birth && p.birth.y) facts.push(['Sinh', hidden(p) ? 'Đã ẩn' : Core.fmtDate(p.birth) + (Core.lunarText(p.birth) ? '\nÂm lịch: ' + Core.lunarText(p.birth) : '')]);
   if (!p.living) facts.push(['Mất', (p.death && p.death.y ? Core.fmtDate(p.death) : 'Chưa rõ') + (age ? ' · hưởng thọ ' + age + ' tuổi' : '') + (p.death && Core.lunarText(p.death) ? '\nÂm lịch: ' + Core.lunarText(p.death) : '')]);
   if (l) facts.push(['Ngày giỗ', l.d + ' tháng ' + Core.thangTen(l.m) + ' âm lịch' + (g ? '\nLần tới: ' + g.solar.d + '/' + g.solar.m + '/' + g.solar.y + ' dương lịch' : '')]);
@@ -651,7 +672,9 @@ function personForm(mode, p, ctx) {
     <label>Con thứ<input name="order" inputmode="numeric" value="${esc(p.order || '')}" placeholder="1, 2, 3…"></label></div>
     <div class="two"><label>Tên húy<input name="tenHuy" value="${esc(p.tenHuy || '')}"></label><label>Tên tự / hiệu<input name="tenTu" value="${esc(p.tenTu || '')}"></label></div>
     <div class="two"><label>Tên thường gọi<input name="nick" value="${esc(p.nick || '')}"></label><label>Nghề nghiệp<input name="job" value="${esc(p.job || '')}"></label></div>
-    <label>Quê / nơi sinh<input name="place" value="${esc(p.place || '')}"></label>
+    <div class="two"><label>Quê quán<input name="queQuan" value="${esc(p.queQuan || '')}" placeholder="để trống: theo cha ông"></label><label>Nơi sinh<input name="place" value="${esc(p.place || '')}"></label></div>
+    <div class="two"><label>Trình độ học vấn<select name="hocVan"><option value="">— Tự tính / chưa rõ —</option>${Object.entries(Core.HV).map(([k, v]) => `<option value="${k}" ${p.hocVan === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>Học đến lớp<input name="lopHoc" value="${esc(p.lopHoc || '')}" placeholder="ví dụ 3, 7/10, 12/12"></label></div>
+    <label>Trường<input name="truong" value="${esc(p.truong || '')}" placeholder="ví dụ: Đại học Thương Mại"></label>
     <label>Địa chỉ hiện nay (xã/phường, huyện, tỉnh)<input name="addr" value="${esc(p.addr || '')}" placeholder="ví dụ: Hiệp Lực, Ninh Giang, Hải Dương"></label>
     <label>Ngày sinh (dương lịch)<input name="birth" value="${esc(d2(p.birth))}" placeholder="ngày/tháng/năm hoặc chỉ năm"></label>
     <label class="chk"><input type="checkbox" name="living" ${p.living ? 'checked' : ''}> Còn sống</label>
@@ -670,7 +693,7 @@ function readForm(f) {
   const living = f.elements.living.checked;
   const ld = v('lunarDeath').match(/(\d{1,2})\D+(\d{1,2})(?:\D+(\d{3,4}))?/);
   return {
-    name: v('name'), sex: v('sex'), order: +v('order') || 0, tenHuy: v('tenHuy'), tenTu: v('tenTu'), nick: v('nick'), job: v('job'), place: v('place'), addr: v('addr'),
+    name: v('name'), sex: v('sex'), order: +v('order') || 0, tenHuy: v('tenHuy'), tenTu: v('tenTu'), nick: v('nick'), job: v('job'), place: v('place'), addr: v('addr'), queQuan: v('queQuan'), hocVan: v('hocVan'), lopHoc: v('lopHoc'), truong: v('truong'),
     birth: Core.parseDateText(v('birth')), death: living ? null : Core.parseDateText(v('death')), living,
     lunarDeath: !living && ld && +ld[1] <= 30 && +ld[2] <= 12 ? Object.assign({ d: +ld[1], m: +ld[2] }, ld[3] ? { y: +ld[3] } : {}) : null,
     burial: v('burial'), fatherId: v('fatherId') || null, motherId: v('motherId') || null, album: safeUrl(v('album')), note: v('note'),
@@ -837,6 +860,7 @@ addEventListener('hashchange', route);
 /* ---------- Sự kiện ---------- */
 document.addEventListener('input', (e) => {
   if (e.target.id === 'q') { S.q = e.target.value; render(true); }
+  if (e.target.id === 'xAq' || e.target.id === 'xBq') { const side = e.target.id[1]; S['xq' + side] = e.target.value; const box = $('#x' + side + 's'); if (box) box.innerHTML = suggHtml(side); }
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
@@ -931,6 +955,10 @@ document.addEventListener('click', (e) => {
     tmode: () => { S.treeMode = b.dataset.v; render(); },
     zoom: () => { const v = +b.dataset.v; applyZoom(v === 0 ? 0 : S.chartScale * (v > 0 ? 1.25 : 0.8), v !== 0); },
     'chart-png': () => chartPng(),
+    xpick: () => { const side = b.dataset.v; S['x' + side] = id; S['xq' + side] = ''; if (side === 'A') ls.set('gp-me', id); render(); setTimeout(() => { const n = $('#xBq'); if (side === 'A' && n) n.focus(); }, 30); },
+    xclear: () => { const side = b.dataset.v; S['x' + side] = ''; render(); setTimeout(() => { const n = $('#x' + side + 'q'); n && n.focus(); }, 30); },
+    xswap: () => { [S.xA, S.xB] = [S.xB, S.xA]; render(); },
+    pmode: () => { S.provMode = b.dataset.v; render(); },
     slist: () => statSheet(b.dataset.v, b.dataset.a),
     cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },

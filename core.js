@@ -108,6 +108,21 @@ const Core = (() => {
 
   /* --- Tiện ích --- */
   const fold = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+  // Gõ có dấu thì so đúng dấu ("Vân" không ra "Văn"); gõ không dấu thì so bỏ dấu ("van" ra cả hai)
+  const hasMark = (q) => /[^\x00-\x7F]/.test(q);
+  function nameMatch(text, q) {
+    q = (q || '').trim().normalize('NFC').toLowerCase(); if (!q) return true;
+    const t = (text || '').normalize('NFC').toLowerCase();
+    const words = q.split(/\s+/);
+    if (hasMark(q)) return words.every((w) => new RegExp('(^|\\s)' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u').test(t) || t.includes(w) && w.length > 2);
+    const ft = fold(t);
+    return words.every((w) => new RegExp('(^|\\s)' + fold(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(ft));
+  }
+  function nameScore(text, q) { // càng nhỏ càng khớp tốt
+    const t = (text || '').normalize('NFC').toLowerCase(), qq = (q || '').trim().normalize('NFC').toLowerCase();
+    if (t === qq) return 0; const last = t.split(/\s+/).pop();
+    if (last === qq || fold(last) === fold(qq)) return 1; if (t.startsWith(qq)) return 2; return 3;
+  }
   const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
   const roman = (n) => ROMAN[n] || String(n);
   const uid = () => 'p' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
@@ -152,6 +167,40 @@ const Core = (() => {
       try { return new TextDecoder('windows-1258').decode(buf); } catch (_) { return new TextDecoder('latin1').decode(buf); }
     }
   }
+  function eduOf(r) {
+    const e = r.kids.find((k) => k.tag === 'GRAD' || k.tag === 'EDUC'); if (!e) return {};
+    const get = (t) => ((e.kids.find((k) => k.tag === t) || {}).val || '').trim();
+    const school = get('AGNC') || get('ADDR') || get('PLAC') || e.val.trim();
+    const lv = /đại học|university|học viện/i.test(school) ? 'daihoc' : /cao đẳng/i.test(school) ? 'caodang' : /trung cấp/i.test(school) ? 'trungcap' : /thpt|cấp 3/i.test(school) ? 'thpt' : '';
+    const dt = e.kids.find((k) => k.tag === 'DATE'); const y = dt ? (dt.val.match(/\d{4}/) || [])[0] : '';
+    return { hocVan: lv, truong: school + (y ? ' (tốt nghiệp ' + y + ')' : '') };
+  }
+  // Học vấn tự tính theo năm sinh cho trẻ em và người trẻ
+  const HV = { khong: 'Không đi học', tieuhoc: 'Tiểu học', thcs: 'THCS', thpt: 'THPT', trungcap: 'Trung cấp', caodang: 'Cao đẳng', daihoc: 'Đại học', thacsi: 'Thạc sĩ', tiensi: 'Tiến sĩ' };
+  function autoSchool(p, now) {
+    if (!p.living || !p.birth || !p.birth.y || p.birth.approx) return null;
+    now = now || new Date();
+    const sy = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1; // năm học bắt đầu tháng 9
+    const grade = sy - p.birth.y - 5, age = now.getFullYear() - p.birth.y;
+    if (grade <= -3) return { label: 'Chưa đi học', job: 'Trẻ nhỏ' };
+    if (grade <= 0) return { label: 'Mầm non', job: 'Trẻ nhỏ' };
+    if (grade <= 5) return { label: 'Lớp ' + grade + ' · Tiểu học', job: 'Học sinh' };
+    if (grade <= 9) return { label: 'Lớp ' + grade + ' · THCS', job: 'Học sinh' };
+    if (grade <= 12) return { label: 'Lớp ' + grade + ' · THPT', job: 'Học sinh' };
+    if (grade <= 16 && age <= 22) return { label: 'Có thể đang học đại học, cao đẳng (năm ' + (grade - 12) + ')', job: age < 19 ? 'Sinh viên' : '' };
+    return null;
+  }
+  function eduText(p) {
+    if (p.hocVan || p.lopHoc || p.truong) {
+      const parts = [];
+      if (p.lopHoc) parts.push('Học đến lớp ' + p.lopHoc);
+      if (p.hocVan) parts.push(HV[p.hocVan] || p.hocVan);
+      if (p.truong) parts.push(p.truong);
+      return { text: parts.join(' · '), auto: false };
+    }
+    const a = autoSchool(p); return a ? { text: a.label, auto: true } : null;
+  }
+  function jobText(p) { if (p.job) return { text: p.job, auto: false }; const a = autoSchool(p); return a && a.job ? { text: a.job, auto: true } : null; }
   const PREFIX_WORDS = /^(cụ|cụ ông|cụ bà|ông|bà|kỵ|cố)$/i;
   function parseGedcom(text) {
     const lines = text.split(/\r\n|\r|\n/);
@@ -232,6 +281,7 @@ const Core = (() => {
         living: !d, lunarDeath, tenHuy: '', tenTu: '',
         burial: bu && first(bu, 'PLAC') ? first(bu, 'PLAC').val : '',
         place: place.replace(/,\s*Việt Nam$/, ''), job: occ ? ((first(occ, 'AGNC') || {}).val || occ.val || '').trim() : '',
+        ...eduOf(r),
         workPlace: occ ? (((first(occ, 'PLAC') || {}).val || (first(occ, 'ADDR') || {}).val || '').replace(/,\s*Việt Nam$/, '')).trim() : '',
         note: notes.join('\n'), order: 0, photo: ob && objRec[ob.val.trim()] ? objRec[ob.val.trim()] : '',
       };
@@ -493,6 +543,6 @@ const Core = (() => {
     const l = solar2lunar(o.d, o.m, o.y);
     return l.d + '/' + l.m + (l.leap ? ' nhuận' : '') + ' năm ' + canChi(l.y);
   }
-  return { lunarText, solar2lunar, lunar2solar, gioInLunarYear, canChi, thangTen, fold, roman, uid, fmtDate, parseDateText, parseGedcom, decodeGed, toGedcom, build, ageAm, lunarOfDeath, nextGio, relation, icsFor };
+  return { nameMatch, nameScore, HV, autoSchool, eduText, jobText, lunarText, solar2lunar, lunar2solar, gioInLunarYear, canChi, thangTen, fold, roman, uid, fmtDate, parseDateText, parseGedcom, decodeGed, toGedcom, build, ageAm, lunarOfDeath, nextGio, relation, icsFor };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
