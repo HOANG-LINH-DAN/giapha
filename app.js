@@ -27,7 +27,7 @@ const S = {
   settings: {}, sugg: {}, logs: [], names: {}, photos: {},
   me: { id: null, name: '', admin: false, canWrite: false, signedIn: false },
   db: null, user: null, dl: null,
-  view: 'home', q: '', treeMode: 'chart', chartRoot: null, chartScale: 0, open: new Set(), xA: ls.get('gp-me', ''), xB: '',
+  view: 'home', q: '', treeMode: 'chart', chartRoot: null, chartScale: 0, chartStyle: ls.get('gp-cstyle', 'card'), open: new Set(), xA: ls.get('gp-me', ''), xB: '',
 };
 const THEMES = [
   ['do', 'Đỏ son – vàng kim', '#7A1712', '#D9A84B'], ['ngoc', 'Xanh ngọc bích', '#0F5E56', '#C9A24A'],
@@ -136,6 +136,7 @@ function vHome() {
       <div class="mini"><button class="rootp" data-act="person" data-id="${esc(r.id)}">${avatar(r)}<span style="text-align:left"><span class="pname">${esc(r.name)}</span><br><span class="pmeta">Đời I · Thủy tổ</span></span></button>
       ${kids.length ? `<span class="vline"></span><div class="kids">${kids.slice(0, 6).map((k) => `<button class="kid" data-act="person" data-id="${esc(k.id)}">${avatar(k)}<span class="pname">${esc(k.name)}</span><span class="pmeta">${esc(years(k))}</span></button>`).join('')}</div>` : ''}</div></section>`;
   }
+  if (S.list.length) h += statsHtml();
   if (pend) h += `<div class="banner"><span style="flex:1"><b>${pend} đề xuất chờ duyệt</b><br><span class="small muted">Họ hàng vừa gửi cập nhật</span></span><button class="btn" data-act="go" data-v="duyet">Duyệt</button></div>`;
   h += `<div class="qa"><button data-act="go" data-v="xungho"><span class="ic">${I.users}</span>Tra xưng hô</button>
     <button data-act="${S.me.admin ? 'add-new' : 'suggest-new'}"><span class="ic">${I.plus}</span>${S.me.admin ? 'Thêm người' : 'Đề xuất thêm'}</button>
@@ -151,6 +152,55 @@ function noticeHtml() {
     ? `<div class="notice"><b>Đây là dữ liệu mẫu</b> để bạn xem thử. Nhập file GEDCOM xuất từ MyFamilyTree để đưa gia phả thật vào.<div class="acts2" style="margin-top:10px"><button class="btn" data-act="import">${I.up} Nhập file (.ged hoặc .zip)</button><button class="btn ghost" data-act="start-blank">Tự nhập từ đầu</button></div></div>`
     : `<div class="notice"><b>Đây là dữ liệu mẫu.</b> Gia phả thật của dòng họ đang được chuẩn bị.${S.me.signedIn ? '' : ' Nếu bạn là người quản lý, hãy đăng nhập.<div class="acts2" style="margin-top:10px"><button class="btn" data-act="login">Đăng nhập Google</button></div>'}</div>`;
   return '';
+}
+
+/* ---------- Thống kê ---------- */
+function statsHtml() {
+  const M = S.M, L = S.list, now = new Date(), yr = now.getFullYear();
+  const blood = L.filter((p) => M.blood.has(p.id)), inlaw = L.filter((p) => M.gen[p.id] && !M.blood.has(p.id));
+  const male = blood.filter((p) => p.sex === 'M').length, fem = blood.filter((p) => p.sex === 'F').length;
+  const alive = L.filter((p) => p.living).length, dead = L.length - alive;
+  const ages = L.filter((p) => !p.living).map(Core.ageAm).filter((a) => a && a > 0 && a < 120);
+  const avg = ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : 0;
+  const elder = L.filter((p) => p.living && p.birth && p.birth.y && !p.birth.approx).sort((a, b) => a.birth.y - b.birth.y)[0] || L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => a.birth.y - b.birth.y)[0];
+  const young = L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => b.birth.y - a.birth.y)[0];
+  const longest = L.filter((p) => !p.living && Core.ageAm(p)).sort((a, b) => Core.ageAm(b) - Core.ageAm(a))[0];
+  const photos = Object.keys(S.photos).filter((id) => M.byId[id]).length;
+  const couples = L.filter((p) => p.sex === 'M' && (p.spouses || []).length).length;
+  const byGen = []; for (let g = 1; g <= M.maxGen; g++) byGen.push([g, L.filter((p) => M.gen[p.id] === g).length]);
+  const mx = Math.max(1, ...byGen.map((x) => x[1]));
+  const sons = M.rootSons.filter((x) => x.sex !== 'F');
+  const byChi = sons.map((s, i) => [i === 0 ? 'Chi trưởng' : 'Chi ' + (i + 1), s, L.filter((p) => M.branch[p.id] === s.id).length]);
+  const mxc = Math.max(1, ...byChi.map((x) => x[2]));
+  const gioMonth = (() => { const tl = Core.solar2lunar(now.getDate(), now.getMonth() + 1, yr); return L.filter((p) => { const l = !p.living && Core.lunarOfDeath(p); return l && l.m === tl.m; }).length; })();
+  const bday = L.filter((p) => p.living && p.birth && p.birth.m === now.getMonth() + 1 && !hidden(p)).length;
+  const pct = (a) => (L.length ? (a * 100 / L.length) : 0).toFixed(1);
+  const fact = (p, label, val) => p ? `<button data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pmeta">${label}</span><br><b>${esc(p.name)}</b></span><b class="serif">${esc(val)}</b></button>` : '';
+  return `<section class="card"><div class="sec-h"><h2>Thống kê dòng họ</h2></div>
+    <div class="stats">
+      <div class="stat"><b>${L.length}</b><span>Thành viên</span></div>
+      <div class="stat"><b>${M.maxGen}</b><span>Đời</span></div>
+      <div class="stat"><b>${couples}</b><span>Gia đình</span></div>
+      <div class="stat"><b>${alive}</b><span>Còn sống</span></div>
+      <div class="stat"><b>${dead}</b><span>Đã mất</span></div>
+      <div class="stat"><b>${avg || '—'}</b><span>Tuổi thọ TB</span></div>
+    </div>
+    <div class="small muted" style="margin-top:14px">Con cháu trong họ: <b>${male}</b> nam · <b>${fem}</b> nữ · <b>${inlaw.length}</b> dâu, rể</div>
+    <div class="split" role="img" aria-label="${male} nam, ${fem} nữ, ${inlaw.length} dâu rể"><i style="width:${pct(male)}%;background:#9DB5F0"></i><i style="width:${pct(fem)}%;background:#F2B49A"></i><i style="width:${pct(inlaw.length)}%;background:var(--line)"></i></div>
+    <h3 class="small muted" style="margin:16px 0 4px">Số người mỗi đời</h3>
+    ${byGen.map(([g, n]) => `<div class="brow"><span>Đời ${Core.roman(g)}</span><i style="width:${n * 100 / mx}%"></i><span class="n">${n}</span></div>`).join('')}
+    ${byChi.length > 1 ? `<h3 class="small muted" style="margin:16px 0 4px">Theo chi</h3>${byChi.map(([t, s, n]) => `<div class="brow"><span>${t}</span><i style="width:${n * 100 / mxc}%;background:var(--pri)"></i><span class="n">${n}</span></div>`).join('')}` : ''}
+    <div class="facts2">
+      ${fact(elder, 'Cao tuổi nhất (còn sống)', elder ? yr - elder.birth.y + 1 + ' tuổi' : '')}
+      ${fact(longest, 'Thọ nhất', longest ? Core.ageAm(longest) + ' tuổi' : '')}
+      ${fact(young, 'Nhỏ tuổi nhất', young ? 'sinh ' + young.birth.y : '')}
+    </div>
+    <div class="stats" style="margin-top:10px">
+      <div class="stat"><b>${gioMonth}</b><span>Ngày giỗ tháng này (âm)</span></div>
+      <div class="stat"><b>${bday}</b><span>Sinh nhật tháng này</span></div>
+      <div class="stat"><b>${photos}</b><span>Người có ảnh</span></div>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">Tuổi tính theo tuổi âm (năm mất − năm sinh + 1).</p></section>`;
 }
 
 /* ---------- Phả đồ ---------- */
@@ -185,11 +235,18 @@ function vTree() {
 }
 
 /* ---------- Sơ đồ cây ---------- */
-const CW = 112, CH = 156, GX = 14, GY = 56, SPG = 8, LBL = 92;
+const LBL = 92;
+const DIMS = {
+  card: { cw: 112, ch: 156, gx: 14, gy: 56, spg: 8 },
+  ngang: { cw: 54, ch: 196, gx: 8, gy: 46, spg: 4 },   // tính theo trục dọc rồi xoay ngang
+  co: { cw: 54, ch: 170, gx: 10, gy: 40, spg: 4, noSpouse: true },
+};
+const CSTYLES = [['card', 'Thẻ ảnh'], ['ngang', 'Ngang'], ['quat', 'Hình quạt'], ['co', 'Cổ truyền']];
 const SIL = (f) => `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="38" r="20" fill="${f ? '#F5C9B3' : '#BFD0F5'}"/><path d="M14 100c2-24 18-36 36-36s34 12 36 36z" fill="${f ? '#F5C9B3' : '#BFD0F5'}"/></svg>`;
-function chartLayout(root) {
+function chartLayout(root, D) {
+  const { cw: CW, ch: CH, gx: GX, gy: GY, spg: SPG } = D;
   const M = S.M, w = {}, nodes = [], lines = [];
-  const sps = (p) => (p.spouses || []).map(P).filter((x) => x && !M.blood.has(x.id));
+  const sps = (p) => (D.noSpouse ? [] : (p.spouses || []).map(P).filter((x) => x && !M.blood.has(x.id)));
   const bw = (p) => CW * (1 + sps(p).length) + SPG * sps(p).length;
   const seen = new Set();
   const measure = (p) => { seen.add(p.id); const ks = M.treeKids(p).filter((k) => !seen.has(k.id)); ks.forEach((k) => seen.add(k.id)); const kw = ks.reduce((a, k) => a + measure(k), 0) + GX * Math.max(0, ks.length - 1); return (w[p.id] = Math.max(bw(p), kw)); };
@@ -213,12 +270,11 @@ function chartLayout(root) {
     return bx + CW / 2;
   };
   const fx = place(root, 0, 0);
-  // Tổ tiên phía trên người đang xem (tối đa 2 đời)
   const up = [];
-  const couple = (p) => [P(p.fatherId), P(p.motherId)].filter(Boolean);
+  const couple = (p) => [P(p.fatherId), D.noSpouse ? null : P(p.motherId)].filter(Boolean);
   const par = couple(root);
   if (par.length) {
-    const y1 = -(CH + GY), cw = par.length * CW + (par.length - 1) * SPG, x1 = fx - cw / 2;
+    const y1 = -(CH + GY), cwd = par.length * CW + (par.length - 1) * SPG, x1 = fx - cwd / 2;
     par.forEach((q, i) => up.push({ p: q, x: x1 + i * (CW + SPG), y: y1, d: -1, main: true }));
     if (par.length === 2) lines.push([x1 + CW, y1 + CH * 0.45, x1 + CW + SPG, y1 + CH * 0.45, 'm']);
     const pm = par.length === 2 ? x1 + CW + SPG / 2 : x1 + CW / 2;
@@ -230,7 +286,7 @@ function chartLayout(root) {
       par.forEach((q, i) => {
         const g = gps[i]; if (!g.length) return;
         const qx = x1 + i * (CW + SPG) + CW / 2, gw = g.length * CW + (g.length - 1) * SPG;
-        let gx = Math.max(qx - gw / 2, right + GX * 2); right = gx + gw;
+        const gx = Math.max(qx - gw / 2, right + GX * 2); right = gx + gw;
         g.forEach((z, j) => up.push({ p: z, x: gx + j * (CW + SPG), y: y2, d: -2, main: true }));
         if (g.length === 2) lines.push([gx + CW, y2 + CH * 0.45, gx + CW + SPG, y2 + CH * 0.45, 'm']);
         const gm = g.length === 2 ? gx + CW + SPG / 2 : gx + CW / 2, ym = y2 + CH + GY / 2;
@@ -245,30 +301,93 @@ function chartLayout(root) {
   const width = Math.max(...all.map((n) => n.x + CW)), height = Math.max(...all.map((n) => n.y + CH));
   return { nodes: all, lines, width, height, minD: Math.min(0, ...all.map((n) => n.d)), maxD, rowY: (d) => d * (CH + GY) - minY };
 }
-function cardHtml(n, focus) {
-  const p = n.p, ph = S.photos[p.id], ok = ph && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(ph);
-  const by = p.birth && p.birth.y && !hidden(p) ? (p.birth.approx ? '~' : '') + p.birth.y : '';
-  const dy = p.death && p.death.y ? p.death.y : '';
-  return `<button class="cn ${p.sex === 'F' ? 'f' : 'm'} ${n.main ? '' : 'sp'} ${focus ? 'focus' : ''}" style="left:${n.x + LBL}px;top:${n.y + 16}px" data-act="person" data-id="${esc(p.id)}">
-    <span class="ph">${ok ? `<img src="${ph}" alt="">` : SIL(p.sex === 'F')}</span>
+const okPhoto = (p) => { const ph = S.photos[p.id]; return ph && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(ph) ? ph : ''; };
+const yrs = (p) => { const by = p.birth && p.birth.y && !hidden(p) ? (p.birth.approx ? '~' : '') + p.birth.y : ''; const dy = p.death && p.death.y ? p.death.y : ''; return { by, dy }; };
+function cardHtml(n, focus, ox, oy) {
+  const p = n.p, ph = okPhoto(p), { by, dy } = yrs(p);
+  return `<button class="cn ${p.sex === 'F' ? 'f' : 'm'} ${n.main ? '' : 'sp'} ${focus ? 'focus' : ''}" style="left:${n.x + ox}px;top:${n.y + oy}px" data-act="person" data-id="${esc(p.id)}">
+    <span class="ph">${ph ? `<img src="${ph}" alt="">` : SIL(p.sex === 'F')}</span>
     <span class="cnt"><b>${esc(p.name)}</b>${by ? `<small>✩ ${esc(by)}</small>` : ''}${dy ? `<small>✝ ${esc(dy)}</small>` : !p.living && !by ? '<small>Đã mất</small>' : ''}</span>${focus ? '<i class="star" aria-hidden="true">★</i>' : ''}</button>`;
 }
-function chartHtml() {
-  const M = S.M, root = (S.chartRoot && P(S.chartRoot)) || M.root;
-  const L = chartLayout(root), g0 = M.gen[root.id] || 1;
-  const W = L.width + LBL + 24, Hh = L.height + 32;
-  const BAND = ['#F3B6D3', '#D9C2F5', '#BFD3F7', '#BFE6DA', '#F7DDB0', '#F5C4C4'];
+function rangeOf(list) { const ys = list.map((p) => p.birth && p.birth.y).filter(Boolean); return ys.length ? (Math.min(...ys) === Math.max(...ys) ? '' + ys[0] : Math.min(...ys) + ' – ' + Math.max(...ys)) : ''; }
+const BAND = ['#F3B6D3', '#D9C2F5', '#BFD3F7', '#BFE6DA', '#F7DDB0', '#F5C4C4'];
+const bandCol = (g) => BAND[((g - 1) % BAND.length + BAND.length) % BAND.length];
+
+function chartCard(root, focusOn) {
+  const D = DIMS.card, L = chartLayout(root, D), g0 = S.M.gen[root.id] || 1;
+  const W = L.width + LBL + 24, H = L.height + 32;
   let rows = '';
   for (let d = L.minD; d <= L.maxD; d++) {
-    const ys = L.nodes.filter((n) => n.d === d).map((n) => n.p.birth && n.p.birth.y).filter(Boolean);
-    const rng = ys.length ? (Math.min(...ys) === Math.max(...ys) ? '' + Math.min(...ys) : Math.min(...ys) + ' – ' + Math.max(...ys)) : '';
-    const top = L.rowY(d) + 16, col = BAND[((g0 + d - 1) % BAND.length + BAND.length) % BAND.length];
-    rows += `<div class="band" style="top:${top - GY / 2 + 6}px;height:${CH + GY - 12}px;background:radial-gradient(ellipse at 50% 50%,${col}88 0%,${col}22 55%,transparent 75%)"></div><div class="cl" style="top:${top + CH / 2 - 22}px">${rng ? `<span>${esc(rng)}</span>` : ''}<b>Đời ${Core.roman(g0 + d)}</b></div>`;
+    const top = L.rowY(d) + 16, col = bandCol(g0 + d), rng = rangeOf(L.nodes.filter((n) => n.d === d).map((n) => n.p));
+    rows += `<div class="band" style="top:${top - D.gy / 2 + 6}px;height:${D.ch + D.gy - 12}px;background:radial-gradient(ellipse at 50% 50%,${col}88 0%,${col}22 55%,transparent 75%)"></div><div class="cl" style="top:${top + D.ch / 2 - 22}px">${rng ? `<span>${esc(rng)}</span>` : ''}<b>Đời ${Core.roman(g0 + d)}</b></div>`;
   }
-  const svg = `<svg class="cs" width="${W}" height="${Hh}" aria-hidden="true">${L.lines.map(([a, b, c, d, k]) => `<line class="${k}" x1="${a + LBL}" y1="${b + 16}" x2="${c + LBL}" y2="${d + 16}"/>`).join('')}</svg>`;
-  return `<div class="chart-tools"><button class="ib2" data-act="zoom" data-v="-1" aria-label="Thu nhỏ">−</button><button class="ib2" data-act="zoom" data-v="1" aria-label="Phóng to">+</button><button class="btn ghost" data-act="zoom" data-v="0">Vừa màn hình</button><button class="btn ghost" data-act="chart-png">${I.down} Tải ảnh</button></div>
-    ${S.chartRoot && root !== M.root ? `<div class="wrap"><div class="notice">Đang xem <b>${esc(root.name)}</b>: tổ tiên phía trên, con cháu phía dưới. <button class="link" data-act="chart-all">Xem cả dòng họ</button></div></div>` : ''}
-    <div class="chart-wrap" id="chartWrap"><div class="chart-size" id="chartSize" style="width:${W}px;height:${Hh}px"><div class="chart" id="chart" style="width:${W}px;height:${Hh}px" data-w="${W}" data-h="${Hh}" data-focus="${esc(root.id)}">${rows}${svg}${L.nodes.map((n) => cardHtml(n, n.p.id === root.id && S.chartRoot)).join('')}</div></div></div>
+  const svg = `<svg class="cs" width="${W}" height="${H}" aria-hidden="true">${L.lines.map(([a, b, c, d, k]) => `<line class="${k}" x1="${a + LBL}" y1="${b + 16}" x2="${c + LBL}" y2="${d + 16}"/>`).join('')}</svg>`;
+  return { W, H, html: rows + svg + L.nodes.map((n) => cardHtml(n, focusOn && n.p.id === root.id, LBL, 16)).join('') };
+}
+function chartNgang(root, focusOn) {
+  const D = DIMS.ngang, L = chartLayout(root, D), g0 = S.M.gen[root.id] || 1, TOP = 40;
+  // xoay: x <-> y
+  const W = L.height + 32, H = L.width + TOP + 16;
+  let heads = '';
+  for (let d = L.minD; d <= L.maxD; d++) {
+    const left = L.rowY(d) + 16, col = bandCol(g0 + d), rng = rangeOf(L.nodes.filter((n) => n.d === d).map((n) => n.p));
+    heads += `<div class="bandv" style="left:${left - 8}px;width:${D.ch + 16}px;background:linear-gradient(180deg,${col}66,${col}10 40%,transparent)"></div><div class="clh" style="left:${left}px;width:${D.ch}px"><b>Đời ${Core.roman(g0 + d)}</b>${rng ? ` · ${esc(rng)}` : ''}</div>`;
+  }
+  const svg = `<svg class="cs" width="${W}" height="${H}" aria-hidden="true">${L.lines.map(([a, b, c, d, k]) => `<line class="${k}" x1="${b + 16}" y1="${a + TOP}" x2="${d + 16}" y2="${c + TOP}"/>`).join('')}</svg>`;
+  const node = (n) => { const p = n.p, ph = okPhoto(p), { by, dy } = yrs(p); const f = focusOn && p.id === root.id;
+    return `<button class="hn ${p.sex === 'F' ? 'f' : 'm'} ${n.main ? '' : 'sp'} ${f ? 'focus' : ''}" style="left:${n.y + 16}px;top:${n.x + TOP}px" data-act="person" data-id="${esc(p.id)}"><span class="hp">${ph ? `<img src="${ph}" alt="">` : SIL(p.sex === 'F')}</span><span class="hx"><b>${esc(p.name)}</b><small>${esc([by && '✩ ' + by, dy && '✝ ' + dy].filter(Boolean).join('  ')) || (n.main ? '' : p.sex === 'F' ? 'vợ' : 'chồng')}</small></span></button>`; };
+  return { W, H, html: heads + svg + L.nodes.map(node).join('') };
+}
+function chartCo(root, focusOn) {
+  const D = DIMS.co, L = chartLayout(root, D), g0 = S.M.gen[root.id] || 1, LB = 64;
+  const W = L.width + LB + 24, H = L.height + 40;
+  let rows = '';
+  for (let d = L.minD; d <= L.maxD; d++) rows += `<div class="clc" style="top:${L.rowY(d) + 20}px;height:${D.ch}px">第<br>${'一二三四五六七八九十'[g0 + d - 1] || g0 + d}<br>世<small>Đời ${Core.roman(g0 + d)}</small></div>`;
+  const svg = `<svg class="cs" width="${W}" height="${H}" aria-hidden="true">${L.lines.map(([a, b, c, d]) => `<line class="co" x1="${a + LB}" y1="${b + 20}" x2="${c + LB}" y2="${d + 20}"/>`).join('')}</svg>`;
+  const node = (n) => { const p = n.p, f = focusOn && p.id === root.id; const nm = p.name.replace(/\s*\(chưa rõ tên\)/, ''); return `<button class="co-n ${p.sex === 'F' ? 'f' : ''} ${f ? 'focus' : ''}" style="left:${n.x + LB}px;top:${n.y + 20}px" data-act="person" data-id="${esc(p.id)}"><span>${esc(nm)}</span></button>`; };
+  return { W, H, paper: true, html: rows + svg + L.nodes.map(node).join('') };
+}
+function chartQuat(root) {
+  const M = S.M, leaves = {}, RING = 92, R0 = 70;
+  const kids = (p, seen) => M.treeKids(p).filter((k) => !seen.has(k.id));
+  const seen = new Set();
+  const count = (p) => { seen.add(p.id); const ks = kids(p, seen); ks.forEach((k) => seen.add(k.id)); return (leaves[p.id] = ks.length ? ks.reduce((a, k) => a + count(k), 0) : 1); };
+  count(root);
+  let maxD = 0; const segs = [];
+  const done = new Set();
+  const walk = (p, d, a0, a1) => {
+    done.add(p.id); maxD = Math.max(maxD, d);
+    segs.push({ p, d, a0, a1 });
+    let a = a0; const ks = M.treeKids(p).filter((k) => leaves[k.id] != null && !done.has(k.id));
+    ks.forEach((k) => { const span = (a1 - a0) * leaves[k.id] / leaves[p.id]; walk(k, d + 1, a, a + span); a += span; });
+  };
+  const FULL = Math.PI * 2;
+  walk(root, 0, -Math.PI / 2, -Math.PI / 2 + FULL);
+  const Rm = R0 + maxD * RING, size = Rm * 2 + 40, c = size / 2, g0 = M.gen[root.id] || 1;
+  const pt = (r, a) => [c + r * Math.cos(a), c + r * Math.sin(a)];
+  const arc = (r1, r2, a0, a1) => { const big = a1 - a0 > Math.PI ? 1 : 0; const [x1, y1] = pt(r1, a0), [x2, y2] = pt(r2, a0), [x3, y3] = pt(r2, a1), [x4, y4] = pt(r1, a1); return `M${x1},${y1}L${x2},${y2}A${r2},${r2} 0 ${big} 1 ${x3},${y3}L${x4},${y4}A${r1},${r1} 0 ${big} 0 ${x1},${y1}Z`; };
+  let out = `<svg class="fan" width="${size}" height="${size}" role="img" aria-label="Sơ đồ hình quạt">`;
+  for (const s of segs) {
+    const p = s.p, col = bandCol(g0 + s.d), fill = p.sex === 'F' ? '#F9D9DF' : col;
+    if (s.d === 0) { out += `<g data-act="person" data-id="${esc(p.id)}" class="seg"><circle cx="${c}" cy="${c}" r="${R0 - 4}" fill="#7A1712"/><text x="${c}" y="${c - 6}" text-anchor="middle" class="ft0">${esc(p.name.replace(/\s*\(chưa rõ tên\)/, ''))}</text><text x="${c}" y="${c + 14}" text-anchor="middle" class="ft1">Đời ${Core.roman(g0)}</text></g>`; continue; }
+    const r1 = R0 + (s.d - 1) * RING, r2 = r1 + RING - 3, mid = (s.a0 + s.a1) / 2, rm = (r1 + r2) / 2;
+    const [tx, ty] = pt(rm, mid); let deg = mid * 180 / Math.PI; if (deg > 90 && deg < 270) deg += 180; if (deg < -90) deg += 180;
+    const span = (s.a1 - s.a0) * rm, nm = p.name.split(' ').slice(-2).join(' ');
+    const fs = Math.max(6, Math.min(12, span * 0.9));
+    out += `<g data-act="person" data-id="${esc(p.id)}" class="seg"><path d="${arc(r1, r2, s.a0, s.a1)}" fill="${fill}" stroke="#fff" stroke-width="1.5"/>${span > 7 ? `<text x="${tx}" y="${ty}" transform="rotate(${deg} ${tx} ${ty})" text-anchor="middle" dominant-baseline="middle" font-size="${fs}" class="ft">${esc(nm)}</text>` : ''}</g>`;
+  }
+  for (let d = 1; d <= maxD; d++) { const [lx, ly] = pt(R0 + (d - 1) * RING + 10, -Math.PI / 2); out += `<text x="${lx + 4}" y="${ly + 4}" class="fl">Đời ${Core.roman(g0 + d)}</text>`; }
+  out += '</svg>';
+  return { W: size, H: size, html: out };
+}
+function chartHtml() {
+  const M = S.M, root = (S.chartRoot && P(S.chartRoot)) || M.root, st = S.chartStyle;
+  const focusOn = !!(S.chartRoot && root !== M.root);
+  const C = st === 'ngang' ? chartNgang(root, focusOn) : st === 'quat' ? chartQuat(root) : st === 'co' ? chartCo(root, focusOn) : chartCard(root, focusOn);
+  return `<div class="cstyles" role="group" aria-label="Kiểu sơ đồ">${CSTYLES.map(([k, n]) => `<button data-act="cstyle" data-v="${k}" aria-pressed="${st === k}">${n}</button>`).join('')}</div>
+    <div class="chart-tools"><button class="ib2" data-act="zoom" data-v="-1" aria-label="Thu nhỏ">−</button><button class="ib2" data-act="zoom" data-v="1" aria-label="Phóng to">+</button><button class="btn ghost" data-act="zoom" data-v="0">Vừa màn hình</button><button class="btn ghost" data-act="chart-png">${I.down} Tải ảnh</button></div>
+    ${focusOn ? `<div class="wrap"><div class="notice">Đang xem <b>${esc(root.name)}</b>${st === 'quat' ? ' và con cháu' : ': tổ tiên phía trên, con cháu phía dưới'}. <button class="link" data-act="chart-all">Xem cả dòng họ</button></div></div>` : ''}
+    <div class="chart-wrap ${C.paper ? 'paper' : ''}" id="chartWrap"><div class="chart-size" id="chartSize" style="width:${C.W}px;height:${C.H}px"><div class="chart" id="chart" style="width:${C.W}px;height:${C.H}px" data-w="${C.W}" data-h="${C.H}" data-style="${st}">${C.html}</div></div></div>
     <p class="small muted" style="padding:0 16px">Dùng hai ngón tay để phóng to, thu nhỏ; kéo để di chuyển. Bấm vào một người để xem chi tiết, rồi chọn “Sơ đồ quanh người này”.</p>`;
 }
 function applyZoom(sc, keep) {
@@ -282,8 +401,13 @@ function applyZoom(sc, keep) {
 }
 function setupChart() {
   const wr = $('#chartWrap'); if (!wr) return;
-  const first = !S.chartScale; applyZoom(S.chartScale || 0.6);
-  if (first || !wr.dataset.ready) { const r = $('#chart .cn.focus') || $('#chart .cn'); if (r) { wr.scrollLeft = Math.max(0, (parseFloat(r.style.left) + CW / 2) * S.chartScale - wr.clientWidth / 2); wr.scrollTop = Math.max(0, (parseFloat(r.style.top) - CH * 0.6) * S.chartScale); } }
+  const first = !S.chartScale; applyZoom(S.chartScale || (S.chartStyle === 'quat' ? 0 : S.chartStyle === 'ngang' || S.chartStyle === 'co' ? 0.8 : 0.6));
+  if (first || !wr.dataset.ready) {
+    const st = S.chartStyle, r = $('#chart .focus') || $('#chart .cn, #chart .hn, #chart .co-n');
+    if (st === 'quat') { wr.scrollLeft = Math.max(0, (+$('#chart').dataset.w * S.chartScale - wr.clientWidth) / 2); wr.scrollTop = Math.max(0, (+$('#chart').dataset.h * S.chartScale - wr.clientHeight) / 2); }
+    else if (st === 'ngang' && r) { wr.scrollLeft = Math.max(0, (parseFloat(r.style.left) - 20) * S.chartScale); wr.scrollTop = Math.max(0, (parseFloat(r.style.top) + 27) * S.chartScale - wr.clientHeight / 2); }
+    else if (r) { wr.scrollLeft = Math.max(0, (parseFloat(r.style.left) + r.offsetWidth / 2) * S.chartScale - wr.clientWidth / 2); wr.scrollTop = Math.max(0, (parseFloat(r.style.top) - 90) * S.chartScale); }
+  }
   wr.dataset.ready = '1';
   let d0 = 0, s0 = 1, mid = null;
   wr.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { const [a, b] = e.touches; d0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); s0 = S.chartScale; const r = wr.getBoundingClientRect(); mid = { x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top, sl: wr.scrollLeft, st: wr.scrollTop }; } }, { passive: true });
@@ -303,7 +427,7 @@ async function chartPng() {
     c.style.transform = old;
     const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
     $('#toast').classList.remove('on');
-    await saveFile('so-do-gia-pha-ho-pham-van.png', blob);
+    await saveFile('so-do-gia-pha-' + S.chartStyle + '.png', blob);
   } catch (e) { console.error(e); toast('Chưa tạo được ảnh, vui lòng thử lại'); }
 }
 
@@ -763,6 +887,7 @@ document.addEventListener('click', (e) => {
     tmode: () => { S.treeMode = b.dataset.v; render(); },
     zoom: () => { const v = +b.dataset.v; applyZoom(v === 0 ? 0 : S.chartScale * (v > 0 ? 1.25 : 0.8), v !== 0); },
     'chart-png': () => chartPng(),
+    cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },
     'chart-from': () => { S.chartRoot = id; S.treeMode = 'chart'; S.chartScale = 0; closeSheet(); go('tree'); },
     theme: () => { ls.set('gp-theme', b.dataset.v); applyTheme(); render(); },

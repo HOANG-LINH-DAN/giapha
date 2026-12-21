@@ -216,7 +216,51 @@ nav.tabs svg{width:24px;height:24px}
 .cnt{display:flex;flex-direction:column;padding:4px 5px 0;min-width:0}
 .cnt b{font-size:.72rem;line-height:1.15;font-weight:700;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .cnt small{font-size:.6rem;color:#666;line-height:1.25}
+.cstyles{display:flex;gap:8px;overflow-x:auto;padding:12px 16px 0;scrollbar-width:none}
+.cstyles button{flex:none;min-height:40px;padding:0 16px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-weight:600;color:var(--mut)}
+.cstyles button[aria-pressed=true]{border-color:var(--pri);color:var(--pri);background:var(--soft)}
+.t-dem .cstyles button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.bandv{position:absolute;top:0;bottom:0;pointer-events:none}
+.clh{position:absolute;top:10px;font:500 .72rem 'Be Vietnam Pro',sans-serif;color:#8B6FD6;white-space:nowrap}
+.clh b{font:700 .85rem 'Noto Serif',serif;color:var(--pri)}
+.hn{position:absolute;width:196px;height:54px;display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border:0;border-radius:10px;background:#fff;color:#1E1E1E;text-align:left;box-shadow:0 2px 6px rgba(40,20,60,.14);border-left:4px solid #9DB5F0}
+.hn.f{border-left-color:#F2B49A}
+.hn.focus{outline:3px solid #6F8FE8;outline-offset:2px}
+.hp{width:44px;height:44px;border-radius:8px;overflow:hidden;flex:none;background:#EEF2FC}
+.hn.f .hp{background:#FDF0EA}
+.hp img,.hp svg{width:100%;height:100%;object-fit:cover;display:block}
+.hx{display:flex;flex-direction:column;min-width:0}
+.hx b{font-size:.75rem;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hx small{font-size:.62rem;color:#666}
+.chart-wrap.paper{background:#F3E7CF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Ccircle cx='1' cy='1' r='.6' fill='%23d9c39a'/%3E%3C/svg%3E")}
+.cs line.co{stroke:#7A1712;stroke-width:1.6}
+.clc{position:absolute;left:8px;width:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 1rem/1.2 'Noto Serif TC','Noto Serif',serif;color:#7A1712;border:1.5px solid #B08A3E;border-radius:4px;background:#FBF3E2}
+.clc small{font:600 .6rem 'Be Vietnam Pro',sans-serif;color:#7A5A3A;margin-top:4px}
+.co-n{position:absolute;width:54px;height:170px;padding:6px 0;border:1.5px solid #B08A3E;border-radius:4px;background:#7A1712;color:#FBE7B5;display:flex;align-items:center;justify-content:center}
+.co-n.f{background:#FBF3E2;color:#7A1712}
+.co-n.focus{outline:3px solid #D9A84B;outline-offset:2px}
+.co-n span{writing-mode:vertical-rl;text-orientation:mixed;font:700 .92rem/1.1 'Noto Serif',serif;letter-spacing:.5px;max-height:160px;overflow:hidden}
+.fan .seg{cursor:pointer}
+.fan .seg:hover path{filter:brightness(.95)}
+.ft{fill:#2B1F17;font-family:'Be Vietnam Pro',sans-serif;font-weight:600}
+.ft0{fill:#FBE7B5;font:700 12px 'Noto Serif',serif}
+.ft1{fill:#EBCB85;font:600 11px 'Be Vietnam Pro',sans-serif}
+.fl{fill:#8B6FD6;font:700 11px 'Be Vietnam Pro',sans-serif}
 .star{position:absolute;right:-10px;top:-12px;font-style:normal;font-size:24px;color:#F5B400;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+</style>
+<style>
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--soft);border-radius:14px;padding:10px 8px;text-align:center}
+.stat b{display:block;font:700 1.4rem/1.1 'Noto Serif',serif;color:var(--pri)}
+.t-dem .stat b{color:var(--gold)}
+.stat span{font-size:.72rem;color:var(--mut)}
+.brow{display:grid;grid-template-columns:5.6em minmax(0,1fr) 2.6em;align-items:center;gap:8px;font-size:.82rem;margin:6px 0}
+.brow i{display:block;height:14px;border-radius:7px;background:var(--gold);min-width:4px}
+.brow .n{text-align:right;font-weight:700}
+.split{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:6px 0 4px}
+.split i{display:block;height:100%}
+.facts2{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.facts2 button{display:flex;align-items:center;gap:10px;border:0;background:var(--soft);border-radius:14px;padding:8px 10px;text-align:left;color:inherit;min-height:52px}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
