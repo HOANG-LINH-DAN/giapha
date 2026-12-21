@@ -232,6 +232,7 @@ const Core = (() => {
         living: !d, lunarDeath, tenHuy: '', tenTu: '',
         burial: bu && first(bu, 'PLAC') ? first(bu, 'PLAC').val : '',
         place: place.replace(/,\s*Việt Nam$/, ''), job: occ ? ((first(occ, 'AGNC') || {}).val || occ.val || '').trim() : '',
+        workPlace: occ ? (((first(occ, 'PLAC') || {}).val || (first(occ, 'ADDR') || {}).val || '').replace(/,\s*Việt Nam$/, '')).trim() : '',
         note: notes.join('\n'), order: 0, photo: ob && objRec[ob.val.trim()] ? objRec[ob.val.trim()] : '',
       };
       if (!p.lunarDeath) { const g = findLunar(p.note) || (/gi[ỗo]/i.test(p.note) ? (p.note.match(/gi[ỗo]\D{0,20}?(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/i) || null) : null); if (g) p.lunarDeath = Array.isArray(g) ? { d: +g[1], m: +g[2] } : { d: g.d, m: g.m }; }
