@@ -301,6 +301,8 @@ const Core = (() => {
         if (!people[hid].spouses.includes(wid)) people[hid].spouses.push(wid);
         if (!people[wid].spouses.includes(hid)) people[wid].spouses.push(hid);
       }
+      const mar = first(r, 'MARR'), md = mar && first(mar, 'DATE') ? gedDate(first(mar, 'DATE').val) : null;
+      if (hid && wid && md) { delete md.ambiguous; if (md.placeholder) { delete md.placeholder; md.approx = true; } people[hid].marriage = Object.assign(people[hid].marriage || {}, { [wid]: md }); people[wid].marriage = Object.assign(people[wid].marriage || {}, { [hid]: md }); }
       all(r, 'CHIL').forEach((c, i) => {
         const cid = map[c.val.trim()]; if (!cid) return;
         if (hid) people[cid].fatherId = hid;
@@ -364,6 +366,7 @@ const Core = (() => {
       L.push('0 ' + f.x + ' FAM');
       if (f.f) L.push('1 HUSB ' + xr[f.f]);
       if (f.m) L.push('1 WIFE ' + xr[f.m]);
+      const md = f.f && f.m && byId[f.f] && (byId[f.f].marriage || {})[f.m]; if (md && md.y) L.push('1 MARR', '2 DATE ' + gd(md));
       f.c.sort((a, b) => (a.order || 99) - (b.order || 99)).forEach((c) => L.push('1 CHIL ' + xr[c.id]));
     }
     L.push('0 TRLR');

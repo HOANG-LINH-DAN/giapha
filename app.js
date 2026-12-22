@@ -571,6 +571,7 @@ function lunarEvents(from, days, opt = {}) {
       }
     });
   }
+  if (!opt.noGio) S.list.forEach((p) => { if (p.sex === 'F' || !p.marriage) return; Object.entries(p.marriage).forEach(([sid, m]) => { const q = P(sid); if (!q || !m || !m.d || !m.m || !m.y || m.approx || !p.living || !q.living) return; for (let y = start.getFullYear(); y <= end.getFullYear(); y++) { const dt = new Date(y, m.m - 1, m.d); if (dt >= start && dt < end && y > m.y) ev.push({ date: dt, key: '', title: 'Kỷ niệm ' + (y - m.y) + ' năm ngày cưới ' + p.name.split(' ').pop() + ' – ' + q.name.split(' ').pop(), kind: 'cuoi', p, lunar: Core.solar2lunar(dt.getDate(), dt.getMonth() + 1, y) }); } }); });
   ev.forEach((e) => { if (e.p && e.kind === 'tang') e.title = e.title + ' · ' + dn(e.p); });
   return ev.sort((a, b) => a.date - b.date || (a.kind === 'thang') - (b.kind === 'thang'));
 }
@@ -594,7 +595,7 @@ function eventSheet(e) {
 }
 function evRow(e, i) {
   const t0 = d0(new Date()), n = Math.round((d0(e.date) - t0) / DAY);
-  const cls = e.kind === 'gio' ? 'k-gio' : e.kind === 'tang' ? 'k-tang' : e.kind === 'le' ? 'k-le' : 'k-thang';
+  const cls = e.kind === 'cuoi' ? 'k-cuoi' : e.kind === 'gio' ? 'k-gio' : e.kind === 'tang' ? 'k-tang' : e.kind === 'le' ? 'k-le' : 'k-thang';
   return `<button class="evr ${cls}" data-act="ev" data-i="${i}"><span class="evd"><b>${e.date.getDate()}/${e.date.getMonth() + 1}</b><small>${e.lunar ? e.lunar.d + '/' + e.lunar.m + ' âm' : ''}</small></span><span style="flex:1;min-width:0"><span class="pname">${esc(e.title)}</span><br><span class="pmeta">${WD[e.date.getDay()]} · ${n === 0 ? 'Hôm nay' : n === 1 ? 'Ngày mai' : 'Còn ' + n + ' ngày'}</span></span><span class="muted">${I.chev}</span></button>`;
 }
 
@@ -689,12 +690,13 @@ function vXungho() {
 }
 
 /* ---------- Duyệt ---------- */
-const FIELD = { queQuan: 'Quê quán', hocVan: 'Trình độ học vấn', lopHoc: 'Học đến lớp', truong: 'Trường', addr: 'Nơi ở', nick: 'Tên thường gọi', job: 'Nghề nghiệp', place: 'Nơi sinh', name: 'Họ tên', sex: 'Giới tính', tenHuy: 'Tên húy', tenTu: 'Tên tự', birth: 'Ngày sinh', death: 'Ngày mất', lunarDeath: 'Ngày giỗ (âm)', living: 'Còn sống', burial: 'An táng', note: 'Ghi chú', fatherId: 'Cha', motherId: 'Mẹ', album: 'Album ảnh', order: 'Con thứ' };
+const FIELD = { link: 'Nối vào phả đồ', queQuan: 'Quê quán', hocVan: 'Trình độ học vấn', lopHoc: 'Học đến lớp', truong: 'Trường', addr: 'Nơi ở', nick: 'Tên thường gọi', job: 'Nghề nghiệp', place: 'Nơi sinh', name: 'Họ tên', sex: 'Giới tính', tenHuy: 'Tên húy', tenTu: 'Tên tự', birth: 'Ngày sinh', death: 'Ngày mất', lunarDeath: 'Ngày giỗ (âm)', living: 'Còn sống', burial: 'An táng', note: 'Ghi chú', fatherId: 'Cha', motherId: 'Mẹ', album: 'Album ảnh', order: 'Con thứ' };
 function showVal(k, v) {
   if (v == null || v === '') return '—';
   if (k === 'birth' || k === 'death') return Core.fmtDate(v) || '—';
   if (k === 'lunarDeath') return v.d + '/' + v.m + (v.y ? '/' + v.y : '') + ' âm lịch';
   if (k === 'hocVan') return Core.HV[v] || v;
+  if (k === 'link') { const q = P(v.of); return ((REL.find((r) => r[0] === v.rel) || [, ''])[1]) + ' ' + (q ? q.name : '?'); }
   if (k === 'living') return v ? 'Còn sống' : 'Đã mất';
   if (k === 'sex') return v === 'F' ? 'Nữ' : v === 'M' ? 'Nam' : '—';
   if (k === 'fatherId' || k === 'motherId') return P(v) ? P(v).name : '—';
@@ -855,7 +857,7 @@ function personSheet(id) {
   openSheet(`<div class="det"><div style="display:flex;gap:14px;align-items:center">${avatar(p, 'lg')}<div><div class="pmeta">${esc(role(p))}</div><h2>${esc(dn(p))}</h2><div class="pmeta">${esc(years(p))}${cb ? ` · <span class="pill ok">✓ ${cb.size} người xác nhận</span>` : ''}</div></div></div>
     <dl class="facts" style="margin-top:16px">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd style="white-space:pre-line">${esc(v)}</dd>`).join('')}</dl>
     ${fa || mo ? `<h3 class="small muted" style="margin:18px 0 8px">Cha mẹ</h3><div class="rel">${[fa, mo].filter(Boolean).map(relBtn).join('')}</div>` : ''}
-    ${sps.length ? `<h3 class="small muted" style="margin:18px 0 8px">${p.sex === 'F' ? 'Chồng' : 'Vợ'}</h3><div class="rel">${sps.map(relBtn).join('')}</div>` : ''}
+    ${sps.length ? `<h3 class="small muted" style="margin:18px 0 8px">${p.sex === 'F' ? 'Chồng' : 'Vợ'}</h3><div class="rel">${sps.map((x) => { const m = (p.marriage || {})[x.id] || (x.marriage || {})[p.id]; return relBtn(x).replace('</button>', m ? `<small class="muted" style="margin-left:4px">· cưới ${esc(Core.fmtDate(m))}</small></button>` : '</button>'); }).join('')}</div>` : ''}
     ${kids.length ? `<h3 class="small muted" style="margin:18px 0 8px">Con (${kids.length})</h3><div class="rel">${kids.map(relBtn).join('')}</div>` : ''}
     ${(() => { const ms = tangMilestones(p); const t0 = d0(new Date()); if (!ms.length || ms[ms.length - 1].date < new Date(t0.getTime() - 30 * DAY)) return ''; return `<h3 class="small muted" style="margin:18px 0 8px">Các lễ sau tang</h3>${ms.map((e, i) => `<button class="evr ${e.date < t0 ? 'past' : 'k-tang'}" data-act="vktang" data-id="${esc(p.id)}" data-i="${i}"><span class="evd"><b>${e.date.getDate()}/${e.date.getMonth() + 1}</b><small>${e.date.getFullYear()}</small></span><span style="flex:1"><span class="pname">${esc(e.title)}</span><br><span class="pmeta">${e.date < t0 ? 'Đã qua' : WD[e.date.getDay()]}</span></span></button>`).join('')}`; })()}
     ${alb ? `<a class="btn ghost" style="margin-top:16px;text-decoration:none" href="${esc(alb)}" target="_blank" rel="noopener">${I.photo} Xem album ảnh</a>` : ''}
@@ -870,6 +872,32 @@ function personSheet(id) {
 }
 
 /* ---------- Biểu mẫu ---------- */
+const REL = [['con', 'Con của'], ['vochong', 'Vợ / chồng của'], ['chame', 'Cha / mẹ của'], ['anhem', 'Anh, chị, em ruột của'], ['', 'Chưa nối với ai']];
+function linkBoxHtml(ctx) {
+  const rel = ctx.rel != null ? ctx.rel : (ctx.spouseOf ? 'vochong' : ctx.fatherId || ctx.motherId ? 'con' : S.list.length ? 'con' : '');
+  const of = ctx.of || ctx.spouseOf || (ctx.fatherId && P(ctx.fatherId) ? ctx.fatherId : '') || (ctx.motherId && P(ctx.motherId) ? ctx.motherId : '');
+  return `<div class="linkbox"><div class="small" style="font-weight:700">Nối vào phả đồ</div>
+    <div class="two"><label>Người này là<select name="rel" id="lkRel">${REL.map(([k, n]) => `<option value="${k}" ${rel === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <div id="lkWho">${linkWhoHtml(of)}</div></div>
+    <div id="lkExtra">${linkExtraHtml(rel, of)}</div></div>`;
+}
+function linkWhoHtml(of) {
+  const q = P(of);
+  if (q) return `<label>Ai<span class="pickp" style="padding:4px 4px 4px 6px">${avatar(q, 'sm')}<span style="flex:1;font-size:.9rem;color:var(--ink)"><b>${esc(dn(q))}</b></span><button type="button" class="btn ghost" data-act="lkclear" style="min-height:36px;padding:0 10px">Đổi</button></span><input type="hidden" name="linkId" value="${esc(q.id)}"></label>`;
+  return `<label>Ai<input id="lkq" type="search" autocomplete="off" placeholder="Gõ tên người đã có"><input type="hidden" name="linkId" value=""></label><div class="sugg" id="lks"></div>`;
+}
+function linkExtraHtml(rel, of) {
+  const q = P(of); if (!q) return '';
+  const sps = (q.spouses || []).map(P).filter(Boolean);
+  if (rel === 'con') {
+    if (!sps.length) return `<p class="small muted" style="margin:6px 0 0">Sẽ là con của ${esc(dn(q))}.</p>`;
+    return `<label style="margin-top:8px">${q.sex === 'F' ? 'Cha' : 'Mẹ'} là<select name="linkOther">${sps.map((x) => `<option value="${esc(x.id)}">${esc(dn(x))}</option>`).join('')}<option value="">Không rõ</option></select></label>`;
+  }
+  if (rel === 'vochong') return `<label style="margin-top:8px">Ngày cưới (nếu biết)<input name="marNew" placeholder="ngày/tháng/năm hoặc chỉ năm"></label><p class="small muted" style="margin:4px 0 0">Sẽ là ${q.sex === 'F' ? 'chồng' : 'vợ'} của ${esc(dn(q))} và hiện trong cây của nhà đó.</p>`;
+  if (rel === 'chame') return `<p class="small muted" style="margin:6px 0 0">Sẽ là ${q.fatherId && q.motherId ? '' : 'cha hoặc mẹ (theo giới tính bên dưới) '}của ${esc(dn(q))}.${q.fatherId && q.motherId ? ' Người này đã có đủ cha mẹ, kiểm tra lại nhé.' : ''}</p>`;
+  if (rel === 'anhem') return `<p class="small muted" style="margin:6px 0 0">Sẽ có cùng cha mẹ với ${esc(dn(q))}.</p>`;
+  return '';
+}
 function personForm(mode, p, ctx) {
   // mode: edit | add | suggest | suggest-add
   p = p || { name: '', sex: 'M', living: true };
@@ -877,6 +905,7 @@ function personForm(mode, p, ctx) {
   const titleTxt = { edit: 'Sửa thông tin', add: 'Thêm người', suggest: 'Đề xuất sửa thông tin', 'suggest-add': 'Đề xuất thêm người' }[mode];
   openSheet(`<form class="form" data-form="person" data-mode="${mode}" data-id="${esc(p.id || '')}" data-ctx="${esc(JSON.stringify(ctx || {}))}">
     <h2 class="serif" style="margin:6px 0 0">${titleTxt}</h2>${ctx && ctx.label ? `<p class="muted small" style="margin:0">${esc(ctx.label)}</p>` : ''}
+    ${mode === 'add' || mode === 'suggest-add' ? linkBoxHtml(ctx || {}) : ''}
     <label>Họ và tên<input name="name" value="${esc(p.name)}" required autocomplete="off"></label>
     <div class="two"><label>Giới tính<select name="sex"><option value="M" ${p.sex !== 'F' ? 'selected' : ''}>Nam</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>Nữ</option></select></label>
     <label>Con thứ<input name="order" inputmode="numeric" value="${esc(p.order || '')}" placeholder="1, 2, 3…"></label></div>
@@ -895,6 +924,7 @@ function personForm(mode, p, ctx) {
     </div>
     <div class="two"><label>Cha<select name="fatherId">${personOptions(p.fatherId || (ctx && ctx.fatherId) || '', '— Không rõ —')}</select></label>
     <label>Mẹ<select name="motherId">${personOptions(p.motherId || (ctx && ctx.motherId) || '', '— Không rõ —')}</select></label></div>
+    ${(p.spouses || []).map(P).filter(Boolean).map((x) => `<label>Ngày cưới với ${esc(dn(x))}<input name="mar_${esc(x.id)}" value="${esc(d2((p.marriage || {})[x.id]))}" placeholder="ngày/tháng/năm hoặc chỉ năm"></label>`).join('')}
     <label>Link album ảnh (Google Photos)<input name="album" type="url" inputmode="url" value="${esc(p.album || '')}" placeholder="https://photos.app.goo.gl/…"></label>
     <label>Ghi chú, tiểu sử<textarea name="note">${esc(p.note || '')}</textarea></label>
     ${mode.startsWith('suggest') ? '<label>Lời nhắn cho người duyệt<input name="msg" placeholder="Ví dụ: theo lời bác Hải kể"></label>' : ''}
@@ -914,6 +944,11 @@ function readForm(f) {
 function lunarFirst(o) { // ngày âm có năm là chuẩn: tính lại ngày dương
   if (o.lunarDeath && o.lunarDeath.y) { const s = Core.lunar2solar(o.lunarDeath.d, o.lunarDeath.m, o.lunarDeath.y, 0); if (s) o.death = { d: s.d, m: s.m, y: s.y }; }
   return o;
+}
+function readMarriage(f, p) {
+  const m = Object.assign({}, p.marriage || {});
+  [...f.elements].forEach((el) => { if (el.name && el.name.startsWith('mar_')) { const id = el.name.slice(4), v = Core.parseDateText(el.value); if (v) m[id] = v; else delete m[id]; } });
+  return m;
 }
 const clean = (o) => JSON.parse(JSON.stringify(o));
 
@@ -1072,11 +1107,13 @@ addEventListener('hashchange', route);
 /* ---------- Sự kiện ---------- */
 document.addEventListener('input', (e) => {
   if (e.target.id === 'bkVal') S.bk.val = e.target.value;
+  if (e.target.id === 'lkq') { const q = e.target.value.trim(), box = $('#lks'); if (box) box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 7).map((p) => `<button type="button" class="prow" data-act="lkpick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px">Không thấy ai.</p>' : ''; }
   if (e.target.id === 'q') { S.q = e.target.value; render(true); }
   if (e.target.id === 'xAq' || e.target.id === 'xBq') { const side = e.target.id[1]; S['xq' + side] = e.target.value; const box = $('#x' + side + 's'); if (box) box.innerHTML = suggHtml(side); }
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.id === 'lkRel') { const of = (t.form.elements.linkId || {}).value; $('#lkExtra').innerHTML = linkExtraHtml(t.value, of); if (t.value === 'vochong' && P(of)) t.form.elements.sex.value = P(of).sex === 'F' ? 'M' : 'F'; }
   if (t.id === 'fDead') { const bx = $('#deathBox'); if (bx) bx.style.display = t.checked ? '' : 'none'; }
   if (t.id === 'bkField') { S.bk.field = t.value; S.bk.val = t.value === 'hocVan' ? 'tieuhoc' : t.value === 'living' ? 'dead' : ''; render(); }
   if (t.id === 'bkEmpty') { S.bk.onlyEmpty = t.checked; render(); }
@@ -1117,22 +1154,56 @@ async function submitPerson(f) {
   if (mode === 'edit' || mode === 'add') {
     const base = mode === 'edit' ? clean(P(f.dataset.id)) : { id: Core.uid(), spouses: [] };
     const p = Object.assign(base, data);
-    await savePerson(p, (mode === 'edit' ? 'Sửa thông tin ' : 'Thêm ') + p.name);
-    if (mode === 'add' && ctx.spouseOf) { S.M.byId[p.id] = p; await linkSpouse(ctx.spouseOf, p.id); }
-    closeSheet(); toast('Đã lưu');
+    if (mode === 'edit') {
+      const oldM = JSON.stringify(base.marriage || {}); p.marriage = readMarriage(f, base);
+      await savePerson(p, 'Sửa thông tin ' + p.name);
+      if (JSON.stringify(p.marriage) !== oldM) for (const sid of (p.spouses || [])) { const q = P(sid); if (!q) continue; const qq = clean(q); delete qq._autoDead; qq.marriage = Object.assign({}, qq.marriage || {}); if (p.marriage[sid]) qq.marriage[p.id] = p.marriage[sid]; else delete qq.marriage[p.id]; await S.db.doc('people/' + sid).set(qq); }
+      closeSheet(); toast('Đã lưu'); return;
+    }
+    const link = readLink(f);
+    applyLinkToNew(p, link);
+    await savePerson(p, 'Thêm ' + p.name + (link.text ? ' (' + link.text + ')' : ''));
+    S.M.byId[p.id] = p;
+    await applyLinkToOthers(p, link);
+    closeSheet(); toast('Đã thêm ' + p.name);
+    const focus = link.rel === 'vochong' ? link.of : link.rel === 'chame' ? link.of : p.id;
+    if (link.of || link.rel) { S.chartRoot = focus; S.treeMode = 'chart'; S.chartScale = 0; setTimeout(() => go('tree'), 400); }
   } else {
     const old = mode === 'suggest' ? P(f.dataset.id) : null;
     const changes = {};
     for (const k of Object.keys(data)) { const a = JSON.stringify(old ? old[k] ?? null : null), b = JSON.stringify(data[k] ?? null); if (!old || a !== b) if (old || (data[k] !== '' && data[k] != null && data[k] !== 0)) changes[k] = data[k]; }
     if (old && !Object.keys(changes).length) return toast('Bạn chưa thay đổi gì');
     if (ctx.spouseOf) changes.spouseOf = ctx.spouseOf;
+    if (!old) { const link = readLink(f); if (link.rel && link.of) changes.link = { rel: link.rel, of: link.of, other: link.other || '', mar: link.mar || null }; if (link.rel === 'con' || link.rel === 'anhem') { const t = {}; applyLinkToNew(t, link); if (t.fatherId) changes.fatherId = t.fatherId; if (t.motherId) changes.motherId = t.motherId; } }
     await addSuggestion({ type: old ? 'edit' : 'add', pid: old ? old.id : null, changes, note: f.elements.msg ? f.elements.msg.value.trim() : '' });
     closeSheet(); alertBox('Đã gửi đề xuất', '<p>Cảm ơn bạn! Người quản lý gia phả sẽ xem và duyệt.</p>');
   }
 }
+function readLink(f) {
+  const el = f.elements; const rel = el.rel ? el.rel.value : '', of = el.linkId ? el.linkId.value : '';
+  const other = el.linkOther ? el.linkOther.value : '', mar = el.marNew ? Core.parseDateText(el.marNew.value) : null;
+  const q = P(of); const text = q && rel ? (REL.find((r) => r[0] === rel) || [, ''])[1].toLowerCase() + ' ' + q.name : '';
+  return { rel: q ? rel : '', of: q ? of : '', other, mar, text };
+}
+function applyLinkToNew(p, L) {
+  const q = P(L.of); if (!q || !L.rel) return;
+  if (L.rel === 'con') { if (q.sex === 'F') { p.motherId = q.id; if (L.other) p.fatherId = L.other; } else { p.fatherId = q.id; if (L.other) p.motherId = L.other; } }
+  if (L.rel === 'anhem') { p.fatherId = q.fatherId || null; p.motherId = q.motherId || null; }
+  if (L.rel === 'vochong') { p.spouses = Array.from(new Set([...(p.spouses || []), q.id])); if (L.mar) p.marriage = Object.assign({}, p.marriage || {}, { [q.id]: L.mar }); if (!p.sex || p.sex === q.sex) p.sex = q.sex === 'F' ? 'M' : 'F'; }
+}
+async function applyLinkToOthers(p, L) {
+  const q = P(L.of); if (!q || !L.rel) return;
+  const put = async (x) => { const d = clean(x); delete d._autoDead; await S.db.doc('people/' + d.id).set(d); };
+  if (L.rel === 'vochong') { const d = clean(q); d.spouses = Array.from(new Set([...(d.spouses || []), p.id])); if (L.mar) d.marriage = Object.assign({}, d.marriage || {}, { [p.id]: L.mar }); await put(d); }
+  if (L.rel === 'chame') {
+    const d = clean(q); if (p.sex === 'F') d.motherId = p.id; else d.fatherId = p.id; await put(d);
+    const other = P(p.sex === 'F' ? q.fatherId : q.motherId); // nối vợ chồng với người cha/mẹ còn lại
+    if (other) { const o = clean(other); o.spouses = Array.from(new Set([...(o.spouses || []), p.id])); await put(o); const pp = clean(p); pp.spouses = Array.from(new Set([...(pp.spouses || []), other.id])); await put(pp); }
+  }
+}
 async function approve(uid, itemId) {
   const it = ((S.sugg[uid] || {}).items || []).find((x) => x.id === itemId); if (!it) return;
-  const ch = Object.assign({}, it.changes || {}); const spouseOf = ch.spouseOf; delete ch.spouseOf;
+  const ch = Object.assign({}, it.changes || {}); const spouseOf = ch.spouseOf; delete ch.spouseOf; const lk = ch.link; delete ch.link;
   if (it.type === 'edit') {
     const p = P(it.pid); if (!p) { await setItemStatus(uid, itemId, 'no'); return toast('Người này đã bị xóa'); }
     await savePerson(Object.assign(clean(p), ch), 'Duyệt sửa ' + p.name + ' (đề xuất của ' + whoName(uid) + ')');
@@ -1140,6 +1211,7 @@ async function approve(uid, itemId) {
     const p = Object.assign({ id: Core.uid(), spouses: [], living: true, sex: 'M' }, ch);
     await savePerson(p, 'Duyệt thêm ' + p.name + ' (đề xuất của ' + whoName(uid) + ')');
     if (spouseOf && P(spouseOf)) { S.M.byId[p.id] = p; await linkSpouse(spouseOf, p.id); }
+    if (lk && P(lk.of)) { const L = { rel: lk.rel, of: lk.of, other: lk.other, mar: lk.mar }; applyLinkToNew(p, L); await savePerson(p, 'Nối ' + p.name + ' vào phả đồ'); S.M.byId[p.id] = p; await applyLinkToOthers(p, L); }
   }
   await setItemStatus(uid, itemId, 'ok'); toast('Đã chấp nhận');
 }
@@ -1186,12 +1258,14 @@ document.addEventListener('click', (e) => {
     bkapply: guard(bkApply),
     bkfrom: () => { S.bk.field = b.dataset.v; S.bk.onlyEmpty = true; S.bk.sel = null; closeSheet(); go('hangloat'); },
     markdead: guard(async () => { const q = clean(P(id)); delete q._autoDead; q.living = false; await savePerson(q, 'Đánh dấu đã mất: ' + q.name); toast('Đã cập nhật'); personSheet(id); }),
-    ev: () => { const e = (S._ev || [])[+b.dataset.i]; if (e) eventSheet(e); },
-    evh: () => { const e = (S._evHome || [])[+b.dataset.i]; if (e) eventSheet(e); },
+    ev: () => { const e = (S._ev || [])[+b.dataset.i]; if (e) (e.key ? eventSheet(e) : e.p && personSheet(e.p.id)); },
+    evh: () => { const e = (S._evHome || [])[+b.dataset.i]; if (e) (e.key ? eventSheet(e) : e.p && personSheet(e.p.id)); },
     'ics-le': () => doIcsLe(),
     copyvk: async () => { try { await navigator.clipboard.writeText(S._vk || ''); toast('Đã sao chép văn khấn'); } catch (e) { toast('Hãy nhấn giữ để chọn và sao chép'); } },
     vkgio: () => { const p = P(id), g = Core.nextGio(p); if (!g) return; eventSheet({ date: g.date, lunar: { d: g.lunar.d, m: g.lunar.m, y: g.lunarYear }, key: gioKind(p, g.lunarYear), title: GIO_NAME[gioKind(p, g.lunarYear)] + ' ' + dn(p), kind: 'gio', p }); },
     vktang: () => { const p = P(id), e = tangMilestones(p)[+b.dataset.i]; if (e) eventSheet(Object.assign({ lunar: Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()) }, e)); },
+    lkpick: () => { const f = b.closest('form'); $('#lkWho').innerHTML = linkWhoHtml(id); const rel = f.elements.rel.value; $('#lkExtra').innerHTML = linkExtraHtml(rel, id); const q = P(id); if (rel === 'vochong' && q) f.elements.sex.value = q.sex === 'F' ? 'M' : 'F'; if (rel === 'con' || rel === 'anhem') { const t = {}; applyLinkToNew(t, { rel, of: id, other: (f.elements.linkOther || {}).value }); if (f.elements.fatherId) f.elements.fatherId.value = t.fatherId || ''; if (f.elements.motherId) f.elements.motherId.value = t.motherId || ''; } },
+    lkclear: () => { $('#lkWho').innerHTML = linkWhoHtml(''); $('#lkExtra').innerHTML = ''; setTimeout(() => { const n = $('#lkq'); n && n.focus(); }, 30); },
     slist: () => statSheet(b.dataset.v, b.dataset.a),
     cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },
@@ -1199,19 +1273,19 @@ document.addEventListener('click', (e) => {
     theme: () => { ls.set('gp-theme', b.dataset.v); applyTheme(); render(); },
     'xh-with': () => { S.xB = id; closeSheet(); go('xungho'); },
     edit: () => personForm('edit', P(id)),
-    'add-child': () => { const p = P(id); const sp = (p.spouses || [])[0]; personForm('add', null, { label: 'Con của ' + p.name, fatherId: p.sex === 'F' ? sp || '' : p.id, motherId: p.sex === 'F' ? p.id : sp || '' }); },
-    'add-spouse': () => { const p = P(id); personForm('add', { name: '', sex: p.sex === 'F' ? 'M' : 'F', living: p.living }, { label: (p.sex === 'F' ? 'Chồng' : 'Vợ') + ' của ' + p.name, spouseOf: p.id }); },
+    'add-child': () => { const p = P(id); const sp = (p.spouses || [])[0]; personForm('add', null, { rel: 'con', of: p.id, label: 'Con của ' + p.name, fatherId: p.sex === 'F' ? sp || '' : p.id, motherId: p.sex === 'F' ? p.id : sp || '' }); },
+    'add-spouse': () => { const p = P(id); personForm('add', { name: '', sex: p.sex === 'F' ? 'M' : 'F', living: p.living }, { label: (p.sex === 'F' ? 'Chồng' : 'Vợ') + ' của ' + p.name, rel: 'vochong', of: p.id }); },
     'add-new': () => S.sample ? noticeSample() : personForm('add'),
     'suggest-new': () => S.sample || !S.me.canWrite ? noticeSample() : personForm('suggest-add'),
     suggest: () => personForm('suggest', P(id)),
-    'suggest-child': () => { const p = P(id); const sp = (p.spouses || [])[0]; personForm('suggest-add', null, { label: 'Con của ' + p.name, fatherId: p.sex === 'F' ? sp || '' : p.id, motherId: p.sex === 'F' ? p.id : sp || '' }); },
+    'suggest-child': () => { const p = P(id); const sp = (p.spouses || [])[0]; personForm('suggest-add', null, { rel: 'con', of: p.id, label: 'Con của ' + p.name, fatherId: p.sex === 'F' ? sp || '' : p.id, motherId: p.sex === 'F' ? p.id : sp || '' }); },
     confirm: guard(async () => { await addSuggestion({ type: 'confirm', pid: id, status: 'ok' }); toast('Cảm ơn bạn đã xác nhận!'); closeSheet(); }),
     del: guard(() => delPerson(id)),
     approve: guard(() => approve(b.dataset.u, b.dataset.i)),
     reject: guard(async () => { await setItemStatus(b.dataset.u, b.dataset.i, 'no'); toast('Đã từ chối'); }),
     restore: guard(() => restore(id)),
     import: () => { if (!S.db || !S.me.admin) return noticeSample(); $('#gedFile').click(); },
-    'start-blank': () => personForm('add', null, { label: 'Người đầu tiên — thường là thủy tổ' }),
+    'start-blank': () => personForm('add', null, { label: 'Người đầu tiên — thường là thủy tổ', rel: '' }),
     export: () => doExport(),
     pdf: () => doPdf(),
     ics: () => doIcs(gioList().map((x) => x.p)),
