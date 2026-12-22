@@ -114,6 +114,7 @@ function confirmsBy() { // pid -> Set(uid)
   for (const [u, d] of Object.entries(S.sugg)) for (const it of (d.items || [])) if (it.type === 'confirm' && it.status !== 'no') (m[it.pid] = m[it.pid] || new Set()).add(u);
   return m;
 }
+function pendingReqCount() { return (S.reqs || []).filter((r) => r.status === 'pending').length; }
 function pending() { const r = []; for (const [u, d] of Object.entries(S.sugg)) (d.items || []).forEach((it) => { if (it.status === 'pending') r.push(Object.assign({ uid: u }, it)); }); return r.sort((a, b) => b.at - a.at); }
 function gioList() {
   const now = new Date();
@@ -142,6 +143,7 @@ function vHome() {
     return h;
   }
   h += noticeHtml();
+  h += nearHtml();
   { const now = new Date(), ev = lunarEvents(now, 2); S._evHome = ev;
     if (ev.length) h += `<section class="card hl" style="padding:8px 12px">${ev.map((e, i) => evRow(e, i).replace('data-act="ev"', 'data-act="evh"')).join('')}</section>`; }
   if (next) {
@@ -188,17 +190,21 @@ const SCOPES = [['noi', 'Nội tộc'], ['huyet', 'Chỉ huyết thống'], ['al
 const scopeList = () => S.statScope === 'all' ? S.list : S.statScope === 'huyet' ? S.list.filter((p) => S.M.blood.has(p.id)) : S.list.filter(isNoi);
 const scopeName = () => ({ noi: 'nội tộc', huyet: 'huyết thống', all: 'tất cả' })[S.statScope];
 /* ---------- Thống kê ---------- */
+// 63 tỉnh cũ -> 34 tỉnh, thành mới (Nghị quyết 202/2025/QH15, từ 1/7/2025)
+const NEWPROV = { 'ha giang': 'Tuyên Quang', 'tuyen quang': 'Tuyên Quang', 'yen bai': 'Lào Cai', 'lao cai': 'Lào Cai', 'bac kan': 'Thái Nguyên', 'thai nguyen': 'Thái Nguyên', 'vinh phuc': 'Phú Thọ', 'hoa binh': 'Phú Thọ', 'phu tho': 'Phú Thọ', 'bac giang': 'Bắc Ninh', 'bac ninh': 'Bắc Ninh', 'thai binh': 'Hưng Yên', 'hung yen': 'Hưng Yên', 'hai duong': 'TP. Hải Phòng', 'ninh giang': 'TP. Hải Phòng', 'hai phong': 'TP. Hải Phòng', 'ha nam': 'Ninh Bình', 'nam dinh': 'Ninh Bình', 'ninh binh': 'Ninh Bình', 'quang binh': 'Quảng Trị', 'quang tri': 'Quảng Trị', 'quang nam': 'TP. Đà Nẵng', 'da nang': 'TP. Đà Nẵng', 'kon tum': 'Quảng Ngãi', 'quang ngai': 'Quảng Ngãi', 'binh dinh': 'Gia Lai', 'gia lai': 'Gia Lai', 'ninh thuan': 'Khánh Hòa', 'khanh hoa': 'Khánh Hòa', 'dak nong': 'Lâm Đồng', 'binh thuan': 'Lâm Đồng', 'lam dong': 'Lâm Đồng', 'phu yen': 'Đắk Lắk', 'dak lak': 'Đắk Lắk', 'binh duong': 'TP. Hồ Chí Minh', 'ba ria': 'TP. Hồ Chí Minh', 'vung tau': 'TP. Hồ Chí Minh', 'ho chi minh': 'TP. Hồ Chí Minh', 'sai gon': 'TP. Hồ Chí Minh', 'hcm': 'TP. Hồ Chí Minh', 'binh phuoc': 'Đồng Nai', 'dong nai': 'Đồng Nai', 'long an': 'Tây Ninh', 'tay ninh': 'Tây Ninh', 'soc trang': 'TP. Cần Thơ', 'hau giang': 'TP. Cần Thơ', 'can tho': 'TP. Cần Thơ', 'ben tre': 'Vĩnh Long', 'tra vinh': 'Vĩnh Long', 'vinh long': 'Vĩnh Long', 'tien giang': 'Đồng Tháp', 'dong thap': 'Đồng Tháp', 'bac lieu': 'Cà Mau', 'ca mau': 'Cà Mau', 'kien giang': 'An Giang', 'an giang': 'An Giang', 'ha noi': 'TP. Hà Nội', 'thua thien': 'TP. Huế', 'hue': 'TP. Huế', 'lai chau': 'Lai Châu', 'dien bien': 'Điện Biên', 'son la': 'Sơn La', 'lang son': 'Lạng Sơn', 'quang ninh': 'Quảng Ninh', 'thanh hoa': 'Thanh Hóa', 'nghe an': 'Nghệ An', 'ha tinh': 'Hà Tĩnh', 'cao bang': 'Cao Bằng' };
+const PROVKEYS = Object.keys(NEWPROV).sort((a, b) => b.length - a.length);
+function newProv(t) {
+  const f = ' ' + Core.fold(t || '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const k = PROVKEYS.find((x) => f.includes(' ' + x + ' '));
+  return k ? NEWPROV[k] : '';
+}
 function province(p, mode) {
   mode = mode || S.provMode;
   const q = queOf(p);
   const raw = ((mode === 'que' ? q && q.text : mode === 'sinh' ? p.place : p.addr) || '').trim(); if (!raw) return '';
-  const parts = raw.split(/[,.;]/).map((x) => x.trim()).filter((x) => x && !/^vi[eệ]t nam$/i.test(x));
-  let t = parts[parts.length - 1] || '';
-  t = t.replace(/^(tỉnh|tp\.?|thành phố)\s*/i, '');
-  if (/hồ chí minh|sài gòn|hcm/i.test(t)) return 'TP. Hồ Chí Minh';
-  if (/^(hà nội|hải phòng|đà nẵng|cần thơ)$/i.test(t)) return 'TP. ' + t.charAt(0).toUpperCase() + t.slice(1);
-  if (/ninh giang/i.test(t)) return 'Hải Dương';
-  return t;
+  const parts = raw.split(/[,;]/).map((x) => x.trim()).filter(Boolean).reverse();
+  for (const x of parts) { const n = newProv(x); if (n) return n; }
+  return parts[0] || '';
 }
 function statPeople(kind, arg) {
   const M = S.M, GROUP = ['noi', 'huyet', 'dau', 're', 'ngoai', 'none', 'tg', 'inlaw', 'male', 'female', 'gen', 'chi'], L = GROUP.includes(kind) ? S.list : scopeList(), now = new Date(), yr = now.getFullYear();
@@ -300,7 +306,7 @@ function statsHtml() {
     <h3 class="small muted" style="margin:16px 0 4px">Nội tộc mỗi đời</h3>
     ${byGen.map(([g, n, d]) => `<button class="brow" data-act="slist" data-v="gen" data-a="${g}"><span>Đời ${Core.roman(g)}</span><span class="bars"><i style="width:${n * 100 / mx}%"></i><i class="dau" style="width:${d * 100 / mx}%"></i></span><span class="n">${n}${d ? '<small> +' + d + '</small>' : ''}</span></button>`).join('')}<p class="small muted" style="margin:2px 0 0">Số đầu là con cháu huyết thống, số nhỏ “+” là con dâu.</p>
     ${byChi.length > 1 ? `<h3 class="small muted" style="margin:16px 0 4px">Nội tộc theo chi</h3>${byChi.map(([t, s, n]) => `<button class="brow" data-act="slist" data-v="chi" data-a="${esc(s.id)}"><span>${t}</span><i style="width:${n * 100 / mxc}%;background:var(--pri)"></i><span class="n">${n}</span></button>`).join('')}` : ''}
-    ${provs.length ? `<h3 class="small muted" style="margin:16px 0 6px">Theo tỉnh</h3><div class="seg" role="group" aria-label="Thống kê theo" style="margin-bottom:6px">${[['o', 'Nơi ở'], ['que', 'Quê quán'], ['sinh', 'Nơi sinh']].map(([k, n]) => `<button data-act="pmode" data-v="${k}" aria-pressed="${S.provMode === k}">${n}</button>`).join('')}</div>${provs.map(([t, n]) => `<button class="brow" data-act="slist" data-v="prov" data-a="${esc(t)}"><span>${esc(t || 'Chưa rõ')}</span><i style="width:${n * 100 / mxp}%;background:${t ? '#8B6FD6' : 'var(--line)'}"></i><span class="n">${n}</span></button>`).join('')}` : ''}
+    ${provs.length ? `<h3 class="small muted" style="margin:16px 0 6px">Theo tỉnh, thành (34 tỉnh mới)</h3><div class="seg" role="group" aria-label="Thống kê theo" style="margin-bottom:6px">${[['o', 'Nơi ở'], ['que', 'Quê quán'], ['sinh', 'Nơi sinh']].map(([k, n]) => `<button data-act="pmode" data-v="${k}" aria-pressed="${S.provMode === k}">${n}</button>`).join('')}</div>${provs.map(([t, n]) => `<button class="brow" data-act="slist" data-v="prov" data-a="${esc(t)}"><span>${esc(t || 'Chưa rõ')}</span><i style="width:${n * 100 / mxp}%;background:${t ? '#8B6FD6' : 'var(--line)'}"></i><span class="n">${n}</span></button>`).join('')}` : ''}
     ${(() => { const cnt = {}; L.forEach((p) => { const k = Core.eduLevel(p); if (k) cnt[k] = (cnt[k] || 0) + 1; }); const ks = Object.keys(Core.HV).filter((k) => cnt[k]); if (!ks.length) return ''; const m = Math.max(...ks.map((k) => cnt[k])); return `<h3 class="small muted" style="margin:16px 0 4px">Học vấn</h3>${ks.map((k) => `<button class="brow" data-act="slist" data-v="edu" data-a="${k}"><span>${Core.HV[k]}</span><i style="width:${cnt[k] * 100 / m}%;background:#6FA8A0"></i><span class="n">${cnt[k]}</span></button>`).join('')}<p class="small muted" style="margin:2px 0 0">Trẻ em và học sinh được tự tính theo năm sinh; người lớn tính theo thông tin đã nhập.</p>`; })()}
     <div class="facts2">
       ${fact(young, 'Nhỏ tuổi nhất', young ? 'sinh ' + young.birth.y : '')}
@@ -700,6 +706,105 @@ function vXungho() {
   return h + '</div>';
 }
 
+/* ---------- Cửa chào: khai báo và câu hỏi xưng hô ---------- */
+const CALLS = ['Bố', 'Mẹ', 'Ông nội', 'Bà nội', 'Ông ngoại', 'Bà ngoại', 'Bác', 'Chú', 'Cô', 'Cậu', 'Dì', 'Anh', 'Chị', 'Em', 'Anh họ', 'Chị họ', 'Em họ', 'Cháu', 'Con', 'Thím', 'Mợ', 'Cụ ông', 'Cụ bà', 'Bác họ', 'Chú họ', 'Cháu họ', 'Chị dâu', 'Anh rể', 'Vợ', 'Chồng', 'Bố vợ', 'Mẹ vợ', 'Bố chồng', 'Mẹ chồng'];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const cleanCall = (c) => c && !/hoặc|xa|Chưa|\(/.test(c);
+function gateNeeded() {
+  if (S.gate == null && ls.get('gp-req', '')) S.gate = { step: 'wait' };
+  if (!S.db || (S.db.preview && !(window.GP_PREVIEW && window.GP_PREVIEW.gate)) || S.sample || !S.loaded || S.me.admin) return false;
+  const w = ls.get('gp-who', null); return !(w && w.id && P(w.id));
+}
+function gateMatch(name, dob) {
+  const fn = Core.fold(name).replace(/\s+/g, ' ').trim(), words = fn.split(' ');
+  const d = Core.parseDateText(dob);
+  const dobOk = (p) => { if (!d || !d.y) return false; if (!p.birth || !p.birth.y) return true; if (Math.abs(p.birth.y - d.y) > (p.birth.approx ? 2 : 0)) return false; if (p.birth.d && p.birth.m && d.d && d.m && !p.birth.approx) return p.birth.d === d.d && p.birth.m === d.m; return true; };
+  const nm = (p) => Core.fold(p.name.replace(/\s*\(.*?\)/g, '')).replace(/\s+/g, ' ').trim();
+  let c = S.list.filter((p) => nm(p) === fn && dobOk(p));
+  let partial = false;
+  if (!c.length && words.length <= 2) { c = S.list.filter((p) => nm(p).endsWith(' ' + fn) && dobOk(p)); partial = c.length > 0; }
+  return { cands: c, partial, d };
+}
+function gateQuestions(id) {
+  const G = relativesOf(id); if (!G) return [];
+  const all = [...G.giadinh, ...G.noi, ...G.ngoai, ...G.vochong].filter((x) => cleanCall(x.r.call));
+  const close = all.filter((x) => !x.r.inlaw && x.r.dA != null && x.r.dA <= 2 && x.r.dB <= 3);
+  const pool = close.length >= 2 ? close : all;
+  const qs = [];
+  const pick = shuffle(pool).find((x) => x.p.name && !/chưa rõ tên/.test(x.p.name));
+  if (pick) qs.push({ q: `Bạn gọi ${pick.p.name} là gì?`, a: pick.r.call });
+  // câu thứ hai: quan hệ giữa hai người họ hàng khác
+  for (const x of shuffle(pool)) { if (pick && x.p.id === pick.p.id || /chưa rõ tên/.test(x.p.name)) continue; for (const y of shuffle(pool).slice(0, 12)) { if (y.p.id === x.p.id || /chưa rõ tên/.test(y.p.name)) continue; const r = Core.relation(S.M, x.p.id, y.p.id); if (r && cleanCall(r.call) && r.dA != null && r.dA <= 3) { qs.push({ q: `${x.p.name} gọi ${y.p.name} là gì?`, a: r.call }); break; } } if (qs.length >= 2) break; }
+  return qs.map((x) => ({ q: x.q, a: x.a, opts: shuffle([x.a, ...shuffle(CALLS.filter((c) => c !== x.a)).slice(0, 3)]) }));
+}
+function gateHtml() {
+  const g = S.gate || (S.gate = { step: 'info' });
+  const lock = ls.get('gp-lock', 0);
+  const head = `<div class="gate-head"><span class="seal" aria-hidden="true">范</span><h1>${esc(familyTitle())}</h1><p>Uống nước nhớ nguồn</p></div>`;
+  const foot = `<div class="gate-foot"><button class="link" data-act="gate-req">Chưa có tên trong gia phả? Gửi yêu cầu</button><br><button class="link" data-act="login">Người quản lý đăng nhập</button></div>`;
+  if (lock > Date.now()) return head + `<div class="gate-card"><h2>Tạm khóa</h2><p>Bạn đã trả lời sai nhiều lần. Vui lòng thử lại sau ${Math.ceil((lock - Date.now()) / 60000)} phút, hoặc hỏi người thân trong họ.</p></div>` + foot;
+  if (g.step === 'wait') return head + `<div class="gate-card"><h2>Đã gửi yêu cầu</h2><p>Người quản lý gia phả sẽ xem và thêm bạn vào cây. Khi được duyệt, mở lại trang này là vào được.</p><button class="btn block" data-act="gate-check">Kiểm tra lại</button>${g.msg ? `<p class="small" style="color:#A3261B">${esc(g.msg)}</p>` : ''}</div>` + foot;
+  if (g.step === 'req') return head + `<form class="gate-card form" style="padding:18px" data-form="gatereq"><h2>Gửi yêu cầu vào gia phả</h2>
+    <label>Họ và tên đầy đủ<input name="name" value="${esc(g.name || '')}" required placeholder="Ví dụ: Phạm Văn Hải"></label>
+    <label>Ngày sinh<input name="dob" value="${esc(g.dob || '')}" required placeholder="ngày/tháng/năm"></label>
+    <div class="two"><label>Bạn là<select name="rel"><option>Con của</option><option>Cháu của</option><option>Vợ của</option><option>Chồng của</option><option>Anh, chị, em của</option></select></label><label>Ai trong họ<input name="of" required placeholder="Ví dụ: Phạm Văn Thế"></label></div>
+    <label>Số điện thoại (không bắt buộc)<input name="phone" inputmode="tel"></label>
+    <label>Lời nhắn<input name="note" placeholder="Ví dụ: con trai thứ hai của ông Thế"></label>
+    <button class="btn block">Gửi yêu cầu</button><button type="button" class="link" data-act="gate-back">← Quay lại</button></form>` + foot;
+  if (g.step === 'pick') return head + `<div class="gate-card"><h2>Bạn là ai trong số này?</h2>${g.cands.map((p) => { const f = P(p.fatherId); return `<button class="prow" data-act="gate-pick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(p.name)}</span><br><span class="pmeta">${esc(f ? 'con ông ' + f.name : role(p))}</span></span></button>`; }).join('')}<button class="link" data-act="gate-back">← Nhập lại</button></div>` + foot;
+  if (g.step === 'quiz') { const q = g.qs[g.qi]; return head + `<div class="gate-card"><div class="small muted">Câu hỏi ${g.qi + 1}/${g.qs.length} · để xác nhận bạn là người trong họ</div><h2 style="margin-top:6px">${esc(q.q)}</h2><div class="gate-opts">${q.opts.map((o, i) => `<button class="btn ghost" data-act="gate-ans" data-i="${i}">${esc(o)}</button>`).join('')}</div>${g.msg ? `<p class="small" style="color:#A3261B">${esc(g.msg)}</p>` : ''}</div>` + foot; }
+  return head + `<form class="gate-card form" style="padding:18px" data-form="gate"><h2>Xin chào! Bạn là ai?</h2><p class="small muted" style="margin:-4px 0 4px">Gia phả chỉ dành cho người trong họ và họ hàng. Hãy khai báo để vào xem.</p>
+    <label>Họ và tên đầy đủ<input name="name" value="${esc(g.name || '')}" required autocomplete="name" placeholder="Ví dụ: Phạm Văn Hải"></label>
+    <label>Ngày sinh<input name="dob" value="${esc(g.dob || '')}" required placeholder="ngày/tháng/năm, ví dụ 05/09/1990"></label>
+    ${g.msg ? `<p class="small" style="color:#A3261B;margin:0">${esc(g.msg)}</p>` : ''}
+    <button class="btn block">Tiếp tục</button></form>` + foot;
+}
+function renderGate() {
+  let el = $('#gate');
+  if (!gateNeeded()) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'gate'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.appendChild(el); }
+  el.innerHTML = '<div class="gate-in">' + gateHtml() + '</div>';
+}
+function gatePass(p) {
+  ls.set('gp-who', { id: p.id, at: Date.now() }); ls.set('gp-me', p.id); S.xA = p.id; S.gate = null;
+  renderGate(); render(); toast('Chào mừng ' + p.name.split(' ').pop() + ' về với gia phả!');
+}
+function gateStartQuiz(p) {
+  const qs = gateQuestions(p.id);
+  if (!qs.length) return gatePass(p);
+  S.gate = Object.assign(S.gate, { step: 'quiz', person: p.id, qs, qi: 0, msg: '' }); renderGate();
+}
+
+/* ---------- Họ hàng ở khu vực bạn đang đứng ---------- */
+async function locate(ask) {
+  if (!navigator.geolocation) { if (ask) alertBox('Không dùng được vị trí', '<p>Trình duyệt này không hỗ trợ vị trí.</p>'); return; }
+  const cached = (() => { try { return JSON.parse(sessionStorage.getItem('gp-here') || 'null'); } catch (e) { return null; } })();
+  if (cached && !ask) { S.here = cached; render(true); return; }
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    try {
+      const { latitude: la, longitude: lo } = pos.coords;
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&zoom=8&accept-language=vi`);
+      const j = await r.json(), a = j.address || {};
+      const raw = a.state || a.city || a.province || a.county || '';
+      S.here = { prov: newProv(raw) || raw.replace(/^(Tỉnh|Thành phố)\s*/i, ''), raw, at: Date.now() };
+      try { sessionStorage.setItem('gp-here', JSON.stringify(S.here)); } catch (e) {}
+      ls.set('gp-loc', 1); render(true);
+    } catch (e) { if (ask) toast('Chưa xác định được tỉnh, thử lại sau'); }
+  }, (err) => { if (ask) alertBox('Chưa bật được vị trí', '<p>Bạn cần cho phép trang web dùng vị trí. Trên iPhone: Cài đặt → Safari → Vị trí → Hỏi hoặc Cho phép.</p>'); ls.set('gp-loc', 0); }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 3600000 });
+}
+function nearbyRelatives() {
+  if (!S.here || !S.here.prov || !S.xA || !P(S.xA)) return null;
+  const G = relativesOf(S.xA); if (!G) return null;
+  const all = [...G.giadinh, ...G.noi, ...G.ngoai, ...G.vochong, ...G.xa];
+  return all.filter((x) => x.p.living && (newProv(x.p.addr || '') === S.here.prov || (!x.p.addr && newProv(x.p.place || '') === S.here.prov && false)));
+}
+function nearHtml() {
+  if (!S.xA) return '';
+  if (!S.here) return ls.get('gp-loc', 0) ? '' : `<button class="banner" style="border:0;width:100%;text-align:left;color:inherit" data-act="loc-on"><span style="font-size:1.4rem" aria-hidden="true">📍</span><span style="flex:1"><b>Họ hàng gần bạn</b><br><span class="small muted">Bật vị trí để biết người thân nào đang sống ở tỉnh bạn đến</span></span><span class="btn">Bật</span></button>`;
+  const list = nearbyRelatives() || [];
+  return `<button class="banner" style="border:0;width:100%;text-align:left;color:inherit" data-act="near"><span style="font-size:1.4rem" aria-hidden="true">📍</span><span style="flex:1"><b>Bạn đang ở ${esc(S.here.prov)}</b><br><span class="small muted">${list.length ? list.length + ' người thân sống ở khu vực này' : 'Chưa thấy người thân nào ghi địa chỉ ở đây'}</span></span>${list.length ? `<span class="badge" style="background:var(--pri);color:var(--on);height:28px;min-width:28px">${list.length}</span>` : ''}</button>`;
+}
+
 /* ---------- Họ hàng của tôi ---------- */
 function relativesOf(meId) {
   const me = P(meId); if (!me) return null;
@@ -753,6 +858,9 @@ function whoName(u) { if (u === S.me.id) return 'Bạn'; return (S.sugg[u] && S.
 function vDuyet() {
   const a = S.me.admin;
   let h = bar(a ? 'Duyệt đề xuất' : 'Đề xuất của tôi', 'more') + '<div class="wrap pad">';
+  if (a && (S.reqs || []).filter((r) => r.status === 'pending').length) {
+    h += `<section class="card"><div class="sec-h"><h2>Yêu cầu vào gia phả</h2></div>${S.reqs.filter((r) => r.status === 'pending').map((r) => `<div class="prow" style="align-items:flex-start;flex-direction:column;gap:6px"><div><b>${esc(r.name)}</b> · sinh ${esc(r.dob)}</div><div class="small">${esc(r.rel)} <b>${esc(r.of)}</b>${r.phone ? ' · ĐT ' + esc(r.phone) : ''}</div>${r.note ? `<div class="small muted">“${esc(r.note)}”</div>` : ''}<div class="acts2"><button class="btn ok" data-act="req-add" data-id="${esc(r.id)}">Thêm vào gia phả</button><button class="btn ghost" data-act="req-exist" data-id="${esc(r.id)}">Đã có trong cây</button><button class="btn ghost" data-act="req-no" data-id="${esc(r.id)}">Từ chối</button></div></div>`).join('')}</section>`;
+  }
   if (a) {
     const pend = pending();
     h += pend.length ? pend.map((it) => {
@@ -855,6 +963,7 @@ function vCaidat() {
   const cur = document.body.className.replace('t-', ''), big = ls.get('gp-big', false);
   let h = bar('Cài đặt', 'more') + `<div class="wrap pad"><section class="card"><div class="sec-h"><h2>Màu giao diện</h2></div><div class="sw" role="group" aria-label="Màu giao diện">${THEMES.map(([k, n, a, b]) => `<button data-act="theme" data-v="${k}" aria-pressed="${cur === k}"><i style="background:linear-gradient(135deg,${a} 50%,${b} 50%)"></i>${n}</button>`).join('')}</div><p class="small muted">Màu chỉ đổi trên máy của bạn.</p></section>
     <section class="card form" style="padding:16px"><label class="chk"><input type="checkbox" id="optBig" ${big ? 'checked' : ''}> Chữ to, dễ đọc</label></section>
+    ${ls.get('gp-who', null) && P(ls.get('gp-who', null).id) ? `<section class="card"><div class="sec-h"><h2>Bạn đã khai báo là</h2></div><p style="margin:0 0 10px"><b>${esc(P(ls.get('gp-who', null).id).name)}</b></p><button class="btn ghost" data-act="who-out">Khai báo lại / người khác dùng máy này</button></section>` : ''}
     <section class="card"><div class="sec-h"><h2>Tài khoản</h2></div>${S.me.signedIn ? `<p style="margin:0 0 10px">Đang đăng nhập: <b>${esc(S.me.name)}</b>${S.me.admin ? ' · <span class="pill ok">Quản lý</span>' : ''}</p><button class="btn ghost" data-act="logout">Đăng xuất</button>` : `<p class="muted" style="margin:0 0 10px">Đăng nhập để xác nhận, đề xuất sửa, hoặc quản lý gia phả.</p><button class="btn" data-act="login">Đăng nhập Google</button>`}</section>`;
   if (S.me.owner) h += `<section class="card"><div class="sec-h"><h2>Người cùng quản lý</h2></div><p class="small muted" style="margin-top:0">Những Gmail này được sửa trực tiếp và duyệt đề xuất.</p><div class="ppl">${(S.admins || []).map((em) => `<div class="prow"><span style="flex:1;word-break:break-all">${esc(em)}</span><button class="btn ghost" data-act="admin-del" data-v="${esc(em)}">Bỏ</button></div>`).join('') || '<p class="muted small">Chưa có ai.</p>'}</div><form class="form" style="padding:0;margin-top:10px" data-form="admin"><label>Thêm Gmail<input name="email" type="email" inputmode="email" placeholder="ten@gmail.com" required></label><button class="btn">Thêm người quản lý</button></form></section>`;
   if (S.me.admin && !S.sample) {
@@ -1141,7 +1250,8 @@ function render(keepFocus) {
   const active = document.activeElement, fid = active && active.id, pos = active && active.selectionStart;
   $('#view').innerHTML = VIEWS[v]();
   document.querySelectorAll('nav.tabs a').forEach((a) => { if (a.dataset.tab === TABOF[v]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  const pend = S.me.admin ? pending().length : 0; $('#moreBadge').innerHTML = pend ? `<span class="badge">${pend}</span>` : '';
+  const pend = S.me.admin ? pending().length + pendingReqCount() : 0; $('#moreBadge').innerHTML = pend ? `<span class="badge">${pend}</span>` : '';
+  renderGate();
   if (S.view === 'tree' && S.treeMode === 'chart') setupChart();
   if (keepFocus && fid && $('#' + fid)) { const e = $('#' + fid); e.focus(); try { e.setSelectionRange(pos, pos); } catch (_) {} }
 }
@@ -1153,6 +1263,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'bkVal') S.bk.val = e.target.value;
   if (e.target.id === 'lkq') { const q = e.target.value.trim(), box = $('#lks'); if (box) box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 7).map((p) => `<button type="button" class="prow" data-act="lkpick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px">Không thấy ai.</p>' : ''; }
   if (e.target.id === 'mgq') { const q = e.target.value.trim(), box = $('#mgs'), keep = box.dataset.keep; box.innerHTML = q ? S.list.filter((p) => p.id !== keep && (Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q))).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 8).map((p) => `<button class="prow" data-act="mgpick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p), P(p.fatherId) ? 'con ' + P(p.fatherId).name : ''].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px">Không thấy ai.</p>' : ''; }
+  if (e.target.id === 'rqq') { const q = e.target.value.trim(), box = $('#rqs'); box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q)).slice(0, 8).map((p) => `<button class="prow" data-act="rq-pick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') : ''; }
   if (e.target.id === 'q') { S.q = e.target.value; render(true); }
   if (e.target.id === 'xAq' || e.target.id === 'xBq') { const side = e.target.id[1]; S['xq' + side] = e.target.value; const box = $('#x' + side + 's'); if (box) box.innerHTML = suggHtml(side); }
 });
@@ -1181,6 +1292,21 @@ document.addEventListener('submit', (e) => {
   if (kind === 'settings') guard(async () => {
     const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value });
     await S.db.doc('settings/main').set(st); toast('Đã lưu cài đặt');
+  })();
+  if (kind === 'gate') {
+    const name = f.elements.name.value.trim(), dob = f.elements.dob.value.trim(); S.gate = Object.assign(S.gate || {}, { name, dob, msg: '' });
+    if (name.split(/\s+/).length < 2) { S.gate.msg = 'Hãy nhập đầy đủ họ và tên, ví dụ "Phạm Văn Hải".'; return renderGate(); }
+    const m = gateMatch(name, dob);
+    if (!m.d || !m.d.y) { S.gate.msg = 'Ngày sinh chưa đúng. Hãy nhập ngày/tháng/năm, ví dụ 05/09/1990.'; return renderGate(); }
+    if (!m.cands.length) { S.gate.msg = 'Chưa tìm thấy tên và ngày sinh này trong gia phả. Kiểm tra lại, hoặc bấm “Gửi yêu cầu” bên dưới.'; return renderGate(); }
+    if (m.partial) S.gate.msg = '';
+    if (m.cands.length > 1) { S.gate.step = 'pick'; S.gate.cands = m.cands; return renderGate(); }
+    return gateStartQuiz(m.cands[0]);
+  }
+  if (kind === 'gatereq') guard(async () => {
+    const v = (n) => f.elements[n].value.trim();
+    const ref = await S.db.collection('requests').add({ name: v('name'), dob: v('dob'), rel: v('rel'), of: v('of'), phone: v('phone'), note: v('note'), at: Date.now(), status: 'pending' });
+    ls.set('gp-req', ref.id); S.gate = { step: 'wait' }; renderGate();
   })();
   if (kind === 'admin') guard(async () => {
     const em = f.elements.email.value.trim().toLowerCase(); if (!em) return;
@@ -1213,6 +1339,7 @@ async function submitPerson(f) {
     await savePerson(p, 'Thêm ' + p.name + (link.text ? ' (' + link.text + ')' : ''));
     S.M.byId[p.id] = p;
     await applyLinkToOthers(p, link);
+    if (ctx.reqId) await S.db.doc('requests/' + ctx.reqId).update({ status: 'ok', personId: p.id });
     closeSheet(); toast('Đã thêm ' + p.name);
     const focus = link.rel === 'vochong' ? link.of : link.rel === 'chame' ? link.of : p.id;
     if (link.of || link.rel) { S.chartRoot = focus; S.treeMode = 'chart'; S.chartScale = 0; setTimeout(() => go('tree'), 400); }
@@ -1343,6 +1470,18 @@ document.addEventListener('click', (e) => {
     merge: () => mergeSheet(id),
     mgpick: guard(() => mergePeople($('#mgs').dataset.keep, id)),
     'hh-of': () => { S.xA = id; closeSheet(); go('hohang'); },
+    'req-add': () => { const r = S.reqs.find((x) => x.id === id); if (!r) return; personForm('add', { name: r.name, sex: /\bthị\b/i.test(r.name) ? 'F' : 'M', living: true, birth: Core.parseDateText(r.dob) }, { label: 'Từ yêu cầu: ' + r.rel.toLowerCase() + ' ' + r.of, reqId: r.id, rel: /vợ|chồng/i.test(r.rel) ? 'vochong' : /anh|chị|em/i.test(r.rel) ? 'anhem' : 'con' }); },
+    'req-exist': () => { const r = S.reqs.find((x) => x.id === id); if (!r) return; openSheet(`<div class="det"><h2>Chọn người trong cây</h2><p class="small muted">${esc(r.name)} · sinh ${esc(r.dob)}</p><label class="pick"><input id="rqq" type="search" placeholder="Gõ tên" value="${esc(r.name)}"></label><div class="sugg" id="rqs" data-req="${esc(r.id)}"></div></div>`); setTimeout(() => { const n = $('#rqq'); n && n.dispatchEvent(new Event('input', { bubbles: true })); }, 50); },
+    'rq-pick': guard(async () => { const rid = $('#rqs').dataset.req; await S.db.doc('requests/' + rid).update({ status: 'ok', personId: id }); closeSheet(); toast('Đã duyệt'); }),
+    'req-no': guard(async () => { await S.db.doc('requests/' + id).update({ status: 'no' }); toast('Đã từ chối'); }),
+    'loc-on': () => locate(true),
+    near: () => { const l = nearbyRelatives() || []; openSheet(`<div class="det"><h2>Người thân ở ${esc(S.here.prov)}</h2><p class="small muted" style="margin:2px 0 8px">Theo địa chỉ hiện nay đã ghi trong gia phả. Người chưa ghi địa chỉ sẽ không hiện ở đây.</p><div class="ppl">${l.map(({ p, r }) => `<button class="prow" data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1;min-width:0"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc(p.addr || '')}</span></span><span class="callb">${esc(r.call)}</span></button>`).join('') || '<p class="muted">Chưa có ai.</p>'}</div><button class="link" data-act="loc-on">Cập nhật vị trí</button></div>`); },
+    'gate-pick': () => { const p = P(id); if (p) gateStartQuiz(p); },
+    'gate-back': () => { S.gate = { step: 'info', name: (S.gate || {}).name, dob: (S.gate || {}).dob }; renderGate(); },
+    'gate-req': () => { S.gate = Object.assign(S.gate || {}, { step: 'req' }); renderGate(); },
+    'gate-ans': () => { const g = S.gate, q = g.qs[g.qi]; if (q.opts[+b.dataset.i] === q.a) { g.qi++; g.msg = ''; if (g.qi >= g.qs.length) return gatePass(P(g.person)); renderGate(); } else { g.tries = (g.tries || 0) + 1; if (g.tries >= 3) { ls.set('gp-lock', Date.now() + 15 * 60000); S.gate = { step: 'info' }; } else { g.msg = 'Chưa đúng, bạn thử lại (còn ' + (3 - g.tries) + ' lần).'; g.qs = gateQuestions(g.person); g.qi = 0; } renderGate(); } },
+    'gate-check': guard(async () => { const rid = ls.get('gp-req', ''); if (!rid) { S.gate = { step: 'info' }; return renderGate(); } const sn = await S.db.doc('requests/' + rid).get(); const d = sn.exists ? sn.data() : null; if (d && d.status === 'ok' && d.personId && P(d.personId)) { ls.set('gp-req', ''); return gatePass(P(d.personId)); } S.gate.msg = d && d.status === 'no' ? 'Yêu cầu chưa được chấp nhận. Hãy liên hệ người quản lý gia phả.' : 'Yêu cầu vẫn đang chờ duyệt.'; renderGate(); }),
+    'who-out': () => { ls.set('gp-who', null); S.gate = { step: 'info' }; renderGate(); },
     slist: () => statSheet(b.dataset.v, b.dataset.a),
     cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },
@@ -1406,6 +1545,7 @@ function updateRole() {
   S.me.admin = S.me.owner || (!!em && (S.admins || []).includes(em));
 }
 applyTheme(); rebuild(); route();
+if (ls.get('gp-loc', 0)) setTimeout(() => locate(false), 2500);
 (() => {
   const cfg = window.GP_CONFIG;
   if (!cfg || !cfg.firebase || !cfg.firebase.apiKey || !window.firebase) {
@@ -1422,13 +1562,15 @@ applyTheme(); rebuild(); route();
     S.me.signedIn = !!u; S.me.id = u ? u.uid : null; S.me.name = u ? (u.displayName || u.email) : ''; S.me.email = u ? u.email : '';
     S.me.canWrite = !!u; updateRole();
     if (unLog) { unLog(); unLog = null; }
-    if (S.me.admin) subscribeLog();
+    if (S.me.admin) { subscribeLog(); subscribeReq(); }
     render(true);
   });
+  let unReq = null;
+  function subscribeReq() { if (unReq) return; unReq = db.collection('requests').orderBy('at', 'desc').limit(100).onSnapshot((snap) => { S.reqs = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())); render(true); }, () => {}); }
   function subscribeLog() {
     unLog = db.collection('log').orderBy('at', 'desc').limit(150).onSnapshot((snap) => { S.logs = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (S.view === 'log') render(); }, () => {});
   }
-  db.collection('config').doc('admins').onSnapshot((s) => { S.admins = s.exists ? (s.data().emails || []) : []; const was = S.me.admin; updateRole(); if (S.me.admin && !was && !unLog) subscribeLog(); render(true); }, () => {});
+  db.collection('config').doc('admins').onSnapshot((s) => { S.admins = s.exists ? (s.data().emails || []) : []; const was = S.me.admin; updateRole(); if (S.me.admin && !was && !unLog) { subscribeLog(); subscribeReq(); } render(true); }, () => {});
   db.collection('people').onSnapshot((snap) => {
     if (snap.metadata.fromCache && snap.empty) return;
     clearTimeout(timer); S.loaded = true;

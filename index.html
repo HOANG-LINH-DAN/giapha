@@ -299,6 +299,15 @@ nav.tabs svg{width:24px;height:24px}
 .callb{flex:none;max-width:9.5em;text-align:right;font:700 .9rem/1.2 'Noto Serif',serif;color:var(--pri);background:var(--soft);border-radius:10px;padding:6px 8px}
 .t-dem .callb{color:var(--gold)}
 .chips2{display:flex;gap:8px;flex-wrap:wrap}.chip2{padding:8px 12px;border-radius:99px;background:var(--card);text-decoration:none;color:var(--ink);font-size:.85rem;box-shadow:0 1px 2px rgba(0,0,0,.06)}.chip2 b{color:var(--pri)}
+#gate{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;-webkit-overflow-scrolling:touch}
+.gate-in{max-width:460px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) 18px 40px;display:flex;flex-direction:column;gap:16px}
+.gate-head{text-align:center;background:var(--head);color:var(--hink);border-radius:24px;padding:24px 16px}
+.gate-head .seal{margin:0 auto 8px;width:52px;height:52px;font-size:28px}
+.gate-head h1{margin:0;font:700 1.5rem 'Noto Serif',serif;color:var(--hink)}.gate-head p{margin:4px 0 0;opacity:.85;font-style:italic}
+.gate-card{background:var(--card);border-radius:20px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.gate-card h2{margin:0 0 6px;font:700 1.2rem 'Noto Serif',serif}
+.gate-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.gate-opts .btn{min-height:52px;font-size:1rem}
+.gate-foot{text-align:center}
 .facts2{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .facts2 button{display:flex;align-items:center;gap:10px;border:0;background:var(--soft);border-radius:14px;padding:8px 10px;text-align:left;color:inherit;min-height:52px}
 </style>
