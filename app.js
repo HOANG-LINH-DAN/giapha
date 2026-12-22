@@ -1166,8 +1166,11 @@ async function submitPerson(f) {
     const base = mode === 'edit' ? clean(P(f.dataset.id)) : { id: Core.uid(), spouses: [] };
     const p = Object.assign(base, data);
     if (mode === 'edit') {
-      const oldM = JSON.stringify(base.marriage || {}); p.marriage = readMarriage(f, base);
+      const oldM = JSON.stringify(base.marriage || {}); const oldSex = (P(f.dataset.id) || {}).sex; p.marriage = readMarriage(f, base);
       await savePerson(p, 'Sửa thông tin ' + p.name);
+      if (oldSex && oldSex !== p.sex) { // đổi giới tính: đảo vai cha/mẹ của các con cho khớp
+        for (const k of (S.M.kidsOf[p.id] || [])) { const c = clean(k); delete c._autoDead; if ((p.sex === 'M' && c.motherId === p.id) || (p.sex === 'F' && c.fatherId === p.id)) { [c.fatherId, c.motherId] = [c.motherId, c.fatherId]; await S.db.doc('people/' + c.id).set(c); } }
+      }
       if (JSON.stringify(p.marriage) !== oldM) for (const sid of (p.spouses || [])) { const q = P(sid); if (!q) continue; const qq = clean(q); delete qq._autoDead; qq.marriage = Object.assign({}, qq.marriage || {}); if (p.marriage[sid]) qq.marriage[p.id] = p.marriage[sid]; else delete qq.marriage[p.id]; await S.db.doc('people/' + sid).set(qq); }
       closeSheet(); toast('Đã lưu'); return;
     }
