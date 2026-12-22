@@ -131,7 +131,7 @@ function vHome() {
   const pend = S.me.admin ? pending().length : 0;
   let h = `<header class="hero"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">范</span><span class="hello">${S.me.name ? 'Xin chào, ' + esc(S.me.name) : 'Uống nước nhớ nguồn'}</span></div></div>
     <h1>${esc(familyTitle())}</h1>
-    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter((p) => M.blood.has(p.id)).length}</b> nội tộc</span><span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span><span class="chip"><b>${M.rootSons.filter((x) => x.sex !== 'F').length || M.rootSons.length}</b> chi</span></div></header>
+    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span><span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span><span class="chip"><b>${M.rootSons.filter((x) => x.sex !== 'F').length || M.rootSons.length}</b> chi</span></div></header>
     <div class="wrap lift">
     <label class="search">${I.search}<input id="q" type="search" placeholder="Tìm người thân theo tên…" aria-label="Tìm thành viên" value="${esc(S.q)}" autocomplete="off"></label>`;
   if (S.q.trim()) {
@@ -177,6 +177,10 @@ function queOf(p, depth = 0) { // quê quán: tự ghi, hoặc theo dòng cha
   if (depth === 0 && !S.M.blood.has(p.id)) return null;
   return null;
 }
+// Con dâu: vợ của nam nội tộc (tính vào nội tộc). Con rể: chồng của nữ nội tộc (không tính).
+const isDau = (p) => !S.M.blood.has(p.id) && !!S.M.gen[p.id] && (p.spouses || []).some((x) => { const q = S.M.byId[x]; return q && S.M.blood.has(q.id) && q.sex !== 'F'; });
+const isRe = (p) => !S.M.blood.has(p.id) && !!S.M.gen[p.id] && !isDau(p);
+const isNoi = (p) => S.M.blood.has(p.id) || isDau(p);
 /* ---------- Thống kê ---------- */
 function province(p, mode) {
   mode = mode || S.provMode;
@@ -196,7 +200,7 @@ function statPeople(kind, arg) {
   const tl = Core.solar2lunar(now.getDate(), now.getMonth() + 1, yr);
   switch (kind) {
     case 'all': return { t: 'Tất cả thành viên', list: byGen(L) };
-    case 'gen': return { t: 'Đời thứ ' + Core.roman(+arg) + ' (con cháu trong họ)', list: byGen(L.filter((p) => M.gen[p.id] === +arg && M.blood.has(p.id))) };
+    case 'gen': return { t: 'Đời thứ ' + Core.roman(+arg) + ' (nội tộc)', list: byGen(L.filter((p) => M.gen[p.id] === +arg && isNoi(p))), ex: (p) => (isDau(p) ? 'con dâu' : '') };
     case 'chi': { const s0 = P(arg); return { t: 'Con cháu chi ' + (s0 ? 'ông ' + s0.name : ''), list: byGen(L.filter((p) => M.branch[p.id] === arg && M.blood.has(p.id))) }; }
     case 'alive': return { t: 'Người còn sống', list: byGen(L.filter((p) => p.living)) };
     case 'dead': return { t: 'Người đã mất', list: byGen(L.filter((p) => !p.living)), ex: (p) => { const a = Core.ageAm(p); return p.death && p.death.y ? 'mất ' + p.death.y + (a ? ' · ' + a + ' tuổi' : '') : ''; } };
@@ -208,7 +212,10 @@ function statPeople(kind, arg) {
     case 'gio': return { t: 'Ngày giỗ trong tháng ' + Core.thangTen(tl.m) + ' (âm lịch)', list: L.filter((p) => { const l = !p.living && Core.lunarOfDeath(p); return l && l.m === tl.m; }).sort((a, b) => Core.lunarOfDeath(a).d - Core.lunarOfDeath(b).d), ex: (p) => { const l = Core.lunarOfDeath(p), g = Core.nextGio(p); return 'ngày ' + l.d + '/' + l.m + ' âm' + (g ? ' · ' + g.solar.d + '/' + g.solar.m + ' dương' : ''); } };
     case 'bday': return { t: 'Sinh nhật tháng ' + (now.getMonth() + 1), list: L.filter((p) => p.living && p.birth && p.birth.m === now.getMonth() + 1 && !hidden(p)).sort((a, b) => (a.birth.d || 0) - (b.birth.d || 0)), ex: (p) => (p.birth.d ? 'ngày ' + p.birth.d + '/' + p.birth.m : '') + (p.birth.y && !p.birth.approx ? ' · tròn ' + (yr - p.birth.y) + ' tuổi' : '') };
     case 'ngoai': return { t: 'Ngoại tộc (con cháu bên con gái)', list: L.filter((p) => M.ngoai[p.id]), ex: (p) => { const v = P(M.ngoai[p.id].via); return v ? 'nhánh bà ' + v.name.split(' ').pop() : ''; } };
-    case 'noi': return { t: 'Nội tộc (con cháu theo dòng con trai)', list: byGen(L.filter((p) => M.blood.has(p.id))), ex: (p) => 'Đời ' + Core.roman(M.gen[p.id]) };
+    case 'noi': return { t: 'Nội tộc (con cháu và con dâu)', list: byGen(L.filter(isNoi)), ex: (p) => 'Đời ' + Core.roman(M.gen[p.id]) + (isDau(p) ? ' · con dâu' : '') };
+    case 'huyet': return { t: 'Con cháu huyết thống (theo dòng con trai)', list: byGen(L.filter((p) => M.blood.has(p.id))), ex: (p) => 'Đời ' + Core.roman(M.gen[p.id]) };
+    case 'dau': return { t: 'Con dâu', list: byGen(L.filter(isDau)), ex: (p) => { const h = (p.spouses || []).map(P).find((x) => x && M.blood.has(x.id)); return h ? 'vợ ông ' + h.name.split(' ').pop() : ''; } };
+    case 're': return { t: 'Con rể', list: byGen(L.filter(isRe)), ex: (p) => { const w = (p.spouses || []).map(P).find((x) => x && M.blood.has(x.id)); return w ? 'chồng bà ' + w.name.split(' ').pop() : ''; } };
     case 'none': return { t: 'Chưa xếp vào cây', list: L.filter((p) => !M.gen[p.id] && !M.ngoai[p.id]), ex: () => 'cần nối cha mẹ' };
     case 'photo': return { t: 'Người đã có ảnh', list: byGen(L.filter((p) => S.photos[p.id])) };
     case 'prov': { const nm = { o: 'Nơi ở', que: 'Quê quán', sinh: 'Nơi sinh' }[S.provMode]; return { t: arg ? nm + ': ' + arg : 'Chưa có thông tin ' + nm.toLowerCase(), list: byGen(L.filter((p) => province(p) === arg)), ex: (p) => (S.provMode === 'que' ? (queOf(p) || {}).text : S.provMode === 'sinh' ? p.place : p.addr) || '' }; }
@@ -225,9 +232,9 @@ function statSheet(kind, arg) {
 
 function statsHtml() {
   const M = S.M, L = S.list, now = new Date(), yr = now.getFullYear();
-  const noi = L.filter((p) => M.blood.has(p.id)), dr = L.filter((p) => M.gen[p.id] && !M.blood.has(p.id));
+  const huyet = L.filter((p) => M.blood.has(p.id)), dau = L.filter(isDau), noi = huyet.concat(dau), dr = L.filter(isRe);
   const ngoai = L.filter((p) => M.ngoai[p.id]), none = L.filter((p) => !M.gen[p.id] && !M.ngoai[p.id]);
-  const male = noi.filter((p) => p.sex === 'M').length, fem = noi.filter((p) => p.sex === 'F').length;
+  const male = huyet.filter((p) => p.sex === 'M').length, fem = huyet.filter((p) => p.sex === 'F').length;
   const alive = L.filter((p) => p.living).length, dead = L.length - alive;
   const ages = L.filter((p) => !p.living).map(Core.ageAm).filter((a) => a && a > 0 && a < 120);
   const avg = ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : 0;
@@ -236,7 +243,7 @@ function statsHtml() {
   const young = L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => b.birth.y - a.birth.y)[0];
   const photos = Object.keys(S.photos).filter((id) => M.byId[id]).length;
   const couples = L.filter((p) => p.sex === 'M' && (p.spouses || []).length).length;
-  const byGen = []; for (let g = 1; g <= M.maxGen; g++) byGen.push([g, L.filter((p) => M.gen[p.id] === g && M.blood.has(p.id)).length]);
+  const byGen = []; for (let g = 1; g <= M.maxGen; g++) byGen.push([g, L.filter((p) => M.gen[p.id] === g && M.blood.has(p.id)).length, L.filter((p) => M.gen[p.id] === g && isDau(p)).length]);
   const mx = Math.max(1, ...byGen.map((x) => x[1]));
   const sons = M.rootSons.filter((x) => x.sex !== 'F');
   const byChi = sons.map((s, i) => [i === 0 ? 'Chi trưởng' : 'Chi ' + (i + 1), s, L.filter((p) => M.branch[p.id] === s.id && M.blood.has(p.id)).length]);
@@ -253,13 +260,13 @@ function statsHtml() {
   const e0 = elders[0];
   return `<section class="card"><div class="sec-h"><h2>Nội tộc và ngoại tộc</h2><span class="muted small">${L.length} người</span></div>
     <div class="grps">
-      ${grp('noi', 'g-noi', noi.length, 'Nội tộc', `Con cháu theo dòng con trai · ${male} nam, ${fem} nữ`)}
-      ${grp('inlaw', 'g-dr', dr.length, 'Dâu, rể', 'Vợ, chồng của người nội tộc')}
+      ${grp('noi', 'g-noi', noi.length, 'Nội tộc', `${huyet.length} con cháu (${male} nam, ${fem} nữ) + ${dau.length} con dâu`)}
+      ${grp('re', 'g-dr', dr.length, 'Con rể', 'Chồng của con gái trong họ')}
       ${grp('ngoai', 'g-ng', ngoai.length, 'Ngoại tộc', 'Con cháu bên con gái')}
       ${none.length ? grp('none', 'g-no', none.length, 'Chưa xếp vào cây', 'Cần nối với cha mẹ') : ''}
     </div>
-    <div class="split" role="img" aria-label="Nội tộc ${noi.length}, dâu rể ${dr.length}, ngoại tộc ${ngoai.length}, chưa xếp ${none.length}"><i style="width:${pct(noi.length)}%;background:#7A1712"></i><i style="width:${pct(dr.length)}%;background:#D9A84B"></i><i style="width:${pct(ngoai.length)}%;background:#8B6FD6"></i><i style="width:${pct(none.length)}%;background:#CFC6B8"></i></div>
-    <p class="small muted" style="margin:6px 0 0">Đời chỉ tính theo con trai. Con gái vẫn thuộc nội tộc, nhưng con của con gái là ngoại tộc.</p></section>
+    <div class="split" role="img" aria-label="Nội tộc ${noi.length}, con rể ${dr.length}, ngoại tộc ${ngoai.length}, chưa xếp ${none.length}"><i style="width:${pct(noi.length)}%;background:#7A1712"></i><i style="width:${pct(dr.length)}%;background:#D9A84B"></i><i style="width:${pct(ngoai.length)}%;background:#8B6FD6"></i><i style="width:${pct(none.length)}%;background:#CFC6B8"></i></div>
+    <p class="small muted" style="margin:6px 0 0">Nội tộc gồm con cháu theo dòng con trai và con dâu. Con gái thuộc nội tộc, nhưng chồng (con rể) và con của con gái thì không. Đời chỉ tính theo con trai.</p><div class="acts2" style="margin-top:8px"><button class="link" data-act="slist" data-v="huyet">${huyet.length} con cháu huyết thống</button> · <button class="link" data-act="slist" data-v="dau">${dau.length} con dâu</button></div></section>
   ${e0 ? `<section class="card"><div class="sec-h"><h2>Người cao tuổi nhất còn sống</h2><button class="link" data-act="slist" data-v="elder">Xem tất cả</button></div>
     <button class="elder" data-act="person" data-id="${esc(e0.id)}">${avatar(e0, 'lg')}<span style="flex:1;text-align:left"><span class="pmeta">${esc(role(e0))}</span><br><b class="serif" style="font-size:1.15rem">${esc(dn(e0))}</b><br><span class="pmeta">Sinh ${e0.birth.approx ? 'khoảng ' : ''}${e0.birth.y}</span></span><span class="age"><b>${age(e0)}</b><small>tuổi</small></span></button>
     <div class="ppl" style="margin-top:6px">${elders.slice(1, 5).map((p, i) => `<button class="prow" data-act="person" data-id="${esc(p.id)}"><span class="rank">${i + 2}</span>${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc(role(p))}</span></span><b class="serif">${p.birth.approx ? '~' : ''}${age(p)} tuổi</b></button>`).join('')}</div>
@@ -276,8 +283,8 @@ function statsHtml() {
       <button class="stat" data-act="slist" data-v="bday"><b>${bday}</b><span>Sinh nhật tháng này</span></button>
       <button class="stat" data-act="slist" data-v="all"><b>${L.length}</b><span>Tất cả</span></button>
     </div>
-    <h3 class="small muted" style="margin:16px 0 4px">Con cháu nội tộc mỗi đời</h3>
-    ${byGen.map(([g, n]) => `<button class="brow" data-act="slist" data-v="gen" data-a="${g}"><span>Đời ${Core.roman(g)}</span><i style="width:${n * 100 / mx}%"></i><span class="n">${n}</span></button>`).join('')}
+    <h3 class="small muted" style="margin:16px 0 4px">Nội tộc mỗi đời</h3>
+    ${byGen.map(([g, n, d]) => `<button class="brow" data-act="slist" data-v="gen" data-a="${g}"><span>Đời ${Core.roman(g)}</span><span class="bars"><i style="width:${n * 100 / mx}%"></i><i class="dau" style="width:${d * 100 / mx}%"></i></span><span class="n">${n}${d ? '<small> +' + d + '</small>' : ''}</span></button>`).join('')}<p class="small muted" style="margin:2px 0 0">Số đầu là con cháu huyết thống, số nhỏ “+” là con dâu.</p>
     ${byChi.length > 1 ? `<h3 class="small muted" style="margin:16px 0 4px">Nội tộc theo chi</h3>${byChi.map(([t, s, n]) => `<button class="brow" data-act="slist" data-v="chi" data-a="${esc(s.id)}"><span>${t}</span><i style="width:${n * 100 / mxc}%;background:var(--pri)"></i><span class="n">${n}</span></button>`).join('')}` : ''}
     ${provs.length ? `<h3 class="small muted" style="margin:16px 0 6px">Theo tỉnh</h3><div class="seg" role="group" aria-label="Thống kê theo" style="margin-bottom:6px">${[['o', 'Nơi ở'], ['que', 'Quê quán'], ['sinh', 'Nơi sinh']].map(([k, n]) => `<button data-act="pmode" data-v="${k}" aria-pressed="${S.provMode === k}">${n}</button>`).join('')}</div>${provs.map(([t, n]) => `<button class="brow" data-act="slist" data-v="prov" data-a="${esc(t)}"><span>${esc(t || 'Chưa rõ')}</span><i style="width:${n * 100 / mxp}%;background:${t ? '#8B6FD6' : 'var(--line)'}"></i><span class="n">${n}</span></button>`).join('')}` : ''}
     <div class="facts2">
@@ -638,6 +645,7 @@ function bkMatches() {
   const M = S.M, b = S.bk, f = b.field;
   return S.list.filter((p) => {
     if (b.scope === 'blood' && !M.blood.has(p.id)) return false;
+    if (b.scope === 'noi' && !isNoi(p)) return false;
     if (b.scope === 'family' && !M.gen[p.id]) return false;
     if (b.gen && M.gen[p.id] !== +b.gen) return false;
     if (b.chi && M.branch[p.id] !== b.chi) return false;
@@ -667,7 +675,7 @@ function vBulk() {
       <div class="two"><label>Đời<select id="bkGen"><option value="">Tất cả</option>${Array.from({ length: M.maxGen }, (_, i) => `<option value="${i + 1}" ${+b.gen === i + 1 ? 'selected' : ''}>Đời ${Core.roman(i + 1)}</option>`).join('')}</select></label>
       <label>Chi<select id="bkChi"><option value="">Tất cả</option>${sons.map((x, i) => `<option value="${esc(x.id)}" ${b.chi === x.id ? 'selected' : ''}>${i ? 'Chi ' + (i + 1) : 'Chi trưởng'} · ${esc(x.name.split(' ').pop())}</option>`).join('')}</select></label></div>
       <div class="two"><label>Giới tính<select id="bkSex"><option value="">Tất cả</option><option value="M" ${b.sex === 'M' ? 'selected' : ''}>Nam</option><option value="F" ${b.sex === 'F' ? 'selected' : ''}>Nữ</option></select></label>
-      <label>Phạm vi<select id="bkScope"><option value="">Tất cả mọi người</option><option value="family" ${b.scope === 'family' ? 'selected' : ''}>Người trong họ + dâu rể</option><option value="blood" ${b.scope === 'blood' ? 'selected' : ''}>Chỉ người trong họ</option></select></label></div>
+      <label>Phạm vi<select id="bkScope"><option value="">Tất cả mọi người</option><option value="family" ${b.scope === 'family' ? 'selected' : ''}>Nội tộc + con rể</option><option value="noi" ${b.scope === 'noi' ? 'selected' : ''}>Nội tộc (gồm con dâu)</option><option value="blood" ${b.scope === 'blood' ? 'selected' : ''}>Chỉ huyết thống</option></select></label></div>
     </section>
     <section class="card" style="padding:10px 14px">
       <div class="sec-h" style="margin:4px 0 6px"><h2>${list.length} người phù hợp</h2><span><button class="link" data-act="bkall" data-v="1">Chọn hết</button> · <button class="link" data-act="bkall" data-v="0">Bỏ chọn</button></span></div>
