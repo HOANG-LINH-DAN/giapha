@@ -141,6 +141,8 @@ function vHome() {
     return h;
   }
   h += noticeHtml();
+  { const now = new Date(), ev = lunarEvents(now, 2); S._evHome = ev;
+    if (ev.length) h += `<section class="card hl" style="padding:8px 12px">${ev.map((e, i) => evRow(e, i).replace('data-act="ev"', 'data-act="evh"')).join('')}</section>`; }
   if (next) {
     const l = next.g.lunar;
     h += `<button class="card gio" data-act="go" data-v="gio" style="border:0;text-align:left;width:100%;color:inherit"><span class="dbox"><b>${l.d}</b><span>${boxM(l.m)}</span></span>
@@ -525,16 +527,103 @@ async function chartPng() {
   } catch (e) { console.error(e); toast('Chưa tạo được ảnh, vui lòng thử lại'); }
 }
 
+/* ---------- Lịch âm: các ngày lễ, giỗ, lễ sau tang ---------- */
+const DAY = 864e5;
+const d0 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const fmtD = (d) => d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
+const WD = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+function gioKind(p, ly) { const l = Core.lunarOfDeath(p); if (!l || !l.y) return 'gio'; const n = ly - l.y; return n === 1 ? 'giodau' : n === 2 ? 'giohet' : 'gio'; }
+const GIO_NAME = { gio: 'Giỗ', giodau: 'Giỗ đầu', giohet: 'Giỗ hết (mãn tang)' };
+function tangMilestones(p) {
+  if (p.living || !p.death || !p.death.d || !p.death.m || !p.death.y || p.death.approx) return [];
+  const D = new Date(p.death.y, p.death.m - 1, p.death.d);
+  const out = [[3, 'tang3', 'Lễ 3 ngày (mở cửa mả)'], [7, 'tuan7', 'Lễ 7 ngày (tuần đầu)'], [49, 'tuan49', 'Lễ 49 ngày (chung thất)'], [100, 'tuan100', 'Lễ 100 ngày (tốt khốc)']]
+    .map(([n, k, t]) => ({ date: new Date(D.getTime() + (n - 1) * DAY), key: k, title: t, kind: 'tang', p }));
+  const l = Core.lunarOfDeath(p);
+  if (l && l.y) [[1, 'giodau'], [2, 'giohet']].forEach(([n, k]) => { const s0 = Core.gioInLunarYear(l.d, l.m, l.y + n); if (s0) out.push({ date: new Date(s0.y, s0.m - 1, s0.d), key: k, title: GIO_NAME[k], kind: 'tang', p }); });
+  return out;
+}
+function lunarEvents(from, days, opt = {}) {
+  const start = d0(from), end = new Date(start.getTime() + days * DAY), ev = [];
+  const tm = {}; for (let y = start.getFullYear(); y <= end.getFullYear(); y++) { const t = Core.thanhMinh(y); tm[fmtD(new Date(y, 3, t.d))] = 1; }
+  for (let t = start.getTime(); t < end.getTime(); t += DAY) {
+    const d = new Date(t), l = Core.solar2lunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+    const tmr = new Date(t + DAY), ln = Core.solar2lunar(tmr.getDate(), tmr.getMonth() + 1, tmr.getFullYear());
+    let fixed = null;
+    if (!l.leap) fixed = GUIDES.LE.find(([dd, mm]) => dd === l.d && mm === l.m);
+    if (fixed) ev.push({ date: d, lunar: l, key: fixed[2], title: fixed[3], kind: 'le' });
+    else if (l.m === 12 && ln.d === 1 && ln.m === 1) ev.push({ date: d, lunar: l, key: 'tatnien', title: 'Tất niên, giao thừa', kind: 'le' });
+    else if (l.d === 1 && !opt.noMonthly) ev.push({ date: d, lunar: l, key: 'mung1', title: 'Mùng 1 tháng ' + Core.thangTen(l.m) + (l.leap ? ' (nhuận)' : ''), kind: 'thang' });
+    else if (l.d === 15 && !opt.noMonthly) ev.push({ date: d, lunar: l, key: 'ram', title: 'Rằm tháng ' + Core.thangTen(l.m) + (l.leap ? ' (nhuận)' : ''), kind: 'thang' });
+    if (tm[fmtD(d)]) ev.push({ date: d, lunar: l, key: 'thanhminh', title: 'Tiết Thanh minh', kind: 'le' });
+  }
+  if (!opt.noGio) {
+    const tl = Core.solar2lunar(start.getDate(), start.getMonth() + 1, start.getFullYear());
+    S.list.forEach((p) => {
+      if (p.living) return; const l = Core.lunarOfDeath(p); if (!l) return;
+      const recent = tangMilestones(p);
+      recent.forEach((e) => { if (e.date >= start && e.date < end) ev.push(Object.assign({ lunar: Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()) }, e)); });
+      for (let ly = tl.y; ly <= tl.y + Math.ceil(days / 354) + 1; ly++) {
+        if (l.y && ly - l.y <= 2) continue; // giỗ đầu, giỗ hết đã có ở trên
+        const s0 = Core.gioInLunarYear(l.d, l.m, ly); if (!s0) continue;
+        const dt = new Date(s0.y, s0.m - 1, s0.d); if (dt < start || dt >= end) continue;
+        ev.push({ date: dt, lunar: { d: l.d, m: l.m, y: ly }, key: 'gio', title: 'Giỗ ' + dn(p), kind: 'gio', p });
+      }
+    });
+  }
+  ev.forEach((e) => { if (e.p && e.kind === 'tang') e.title = e.title + ' · ' + dn(e.p); });
+  return ev.sort((a, b) => a.date - b.date || (a.kind === 'thang') - (b.kind === 'thang'));
+}
+function vanKhanCtx(e) {
+  const l = e.lunar || Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear());
+  const c = { ngay: l.d, thang: Core.thangTen(l.m), nam: Core.canChi(l.y), nguoi: S.settings.nguoiKhan || S.me.name || '……', diachi: S.settings.diaChi || '……', ho: S.settings.hoKhan || 'họ Phạm' };
+  if (e.p) { const p = e.p, ld = Core.lunarOfDeath(p); c.who = dn(p); c.mat = (p.death && p.death.y ? Core.fmtDate(p.death) : '') + (ld ? (p.death && p.death.y ? ', tức ' : 'ngày ') + ld.d + ' tháng ' + Core.thangTen(ld.m) + (ld.y ? ' năm ' + Core.canChi(ld.y) : '') + ' âm lịch' : ''); c.tho = Core.ageAm(p) || ''; }
+  return c;
+}
+function eventSheet(e) {
+  const G = GUIDES.G[e.key]; if (!G) return;
+  const text = G.khan(vanKhanCtx(e));
+  S._vk = text;
+  openSheet(`<div class="det"><div class="pmeta">${WD[e.date.getDay()]}, ${fmtD(e.date)} · âm lịch ${e.lunar ? e.lunar.d + '/' + e.lunar.m : ''}</div><h2>${esc(e.title)}</h2>
+    <p class="small" style="margin:6px 0 12px"><b>Thời gian:</b> ${esc(G.when)}</p>
+    <h3 class="small muted" style="margin:0 0 6px">Chuẩn bị</h3><ul class="prep">${G.prep.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    <div class="sec-h" style="margin:16px 0 6px"><h3 class="small muted" style="margin:0">Văn khấn</h3><button class="btn ghost" data-act="copyvk">Sao chép</button></div>
+    <div class="vk">${esc(text)}</div>
+    ${!S.settings.diaChi || !(S.settings.nguoiKhan || S.me.name) ? '<p class="small muted">Chỗ “……” là tên người khấn và địa chỉ. Người quản lý điền sẵn trong Cài đặt để văn khấn tự ghi.</p>' : ''}
+    <p class="small muted">Văn khấn theo lối truyền thống miền Bắc, mỗi nhà có thể thêm bớt cho phù hợp.</p></div>`);
+}
+function evRow(e, i) {
+  const t0 = d0(new Date()), n = Math.round((d0(e.date) - t0) / DAY);
+  const cls = e.kind === 'gio' ? 'k-gio' : e.kind === 'tang' ? 'k-tang' : e.kind === 'le' ? 'k-le' : 'k-thang';
+  return `<button class="evr ${cls}" data-act="ev" data-i="${i}"><span class="evd"><b>${e.date.getDate()}/${e.date.getMonth() + 1}</b><small>${e.lunar ? e.lunar.d + '/' + e.lunar.m + ' âm' : ''}</small></span><span style="flex:1;min-width:0"><span class="pname">${esc(e.title)}</span><br><span class="pmeta">${WD[e.date.getDay()]} · ${n === 0 ? 'Hôm nay' : n === 1 ? 'Ngày mai' : 'Còn ' + n + ' ngày'}</span></span><span class="muted">${I.chev}</span></button>`;
+}
+
 /* ---------- Lịch giỗ ---------- */
 function vGio() {
   const now = new Date(), tl = Core.solar2lunar(now.getDate(), now.getMonth() + 1, now.getFullYear());
+  const ev = lunarEvents(now, 60); S._ev = ev;
+  const today = ev.filter((e) => Math.round((d0(e.date) - d0(now)) / DAY) <= 1);
   const gl = gioList();
+  const recent = S.list.filter((p) => tangMilestones(p).some((e) => e.date >= d0(now)));
   const unknown = S.list.filter((p) => !p.living && !Core.lunarOfDeath(p));
-  let h = bar('Lịch giỗ') + `<div class="wrap pad"><section class="card" style="background:var(--head);color:var(--hink)"><div class="small" style="opacity:.85">Hôm nay</div><div class="serif" style="font-size:1.25rem;font-weight:700">Ngày ${tl.d} tháng ${esc(Core.thangTen(tl.m))}${tl.leap ? ' (nhuận)' : ''}</div><div class="small" style="opacity:.85">Năm ${esc(Core.canChi(tl.y))} · dương lịch ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}</div></section>
-    <button class="btn block" data-act="ics">${I.cal} Thêm tất cả ngày giỗ vào lịch điện thoại</button>
-    <section class="card" style="padding:6px 14px">${gl.map(({ p, g }) => `<button class="prow" data-act="person" data-id="${esc(p.id)}"><span class="dbox" style="width:54px;height:58px"><b style="font-size:1.25rem">${g.lunar.d}</b><span>${boxM(g.lunar.m)}</span></span><span style="flex:1"><span class="pname">${esc(title(p))}</span><br><span class="pmeta">${esc(role(p))}</span><br><span class="pill ${g.days <= 30 ? 'hot' : ''}">${dayText(g.days)} · ${g.solar.d}/${g.solar.m}/${g.solar.y}</span></span></button>`).join('') || '<p class="muted">Chưa có ngày giỗ nào.</p>'}</section>`;
-  if (unknown.length) h += `<section class="card"><div class="sec-h"><h2>Chưa rõ ngày giỗ</h2><span class="muted small">${unknown.length} người</span></div><p class="small muted" style="margin-top:0">Thiếu ngày mất chính xác. Bấm vào từng người để bổ sung ngày giỗ âm lịch.</p><div class="ppl">${unknown.slice(0, 40).map((p) => prow(p)).join('')}</div></section>`;
+  let h = bar('Lịch âm, lễ và giỗ') + `<div class="wrap pad"><section class="card" style="background:var(--head);color:var(--hink)"><div class="small" style="opacity:.85">Hôm nay · ${WD[now.getDay()]} ${fmtD(now)}</div><div class="serif" style="font-size:1.3rem;font-weight:700">Ngày ${tl.d} tháng ${esc(Core.thangTen(tl.m))}${tl.leap ? ' (nhuận)' : ''}</div><div class="small" style="opacity:.85">Năm ${esc(Core.canChi(tl.y))}</div></section>`;
+  if (today.length) h += `<section class="card hl"><div class="sec-h"><h2>Hôm nay và ngày mai</h2></div>${today.map((e) => evRow(e, ev.indexOf(e))).join('')}</section>`;
+  h += `<section class="card" style="padding:10px 12px"><div class="sec-h" style="margin:4px 4px 6px"><h2>60 ngày tới</h2><span class="legend"><i class="k-gio"></i>giỗ <i class="k-le"></i>lễ tết <i class="k-thang"></i>mùng 1, rằm</span></div>${ev.map((e, i) => evRow(e, i)).join('') || '<p class="muted">Không có ngày lễ nào.</p>'}</section>
+    <div class="acts2"><button class="btn" data-act="ics">${I.cal} Thêm ngày giỗ vào lịch điện thoại</button><button class="btn ghost" data-act="ics-le">${I.cal} Thêm mùng 1, rằm, lễ tết vào lịch</button></div>
+    <p class="small muted" style="margin:0">Lịch điện thoại sẽ nhắc lúc 20 giờ tối hôm trước. Trang web không tự gửi thông báo được, nên hãy thêm vào lịch để được nhắc.</p>`;
+  if (recent.length) h += `<section class="card"><div class="sec-h"><h2>Lễ sau tang</h2></div>${recent.map((p) => `<div style="margin-bottom:10px"><div class="pname">${esc(dn(p))}</div>${tangMilestones(p).map((e) => { const i = S._ev.length; S._ev.push(Object.assign({ lunar: Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()) }, e)); return evRow(S._ev[i], i); }).join('')}</div>`).join('')}</section>`;
+  h += `<section class="card" style="padding:6px 14px"><div class="sec-h" style="margin:8px 0 4px"><h2>Ngày giỗ các cụ</h2><span class="muted small">${gl.length} người</span></div>${gl.map(({ p, g }) => { const k = gioKind(p, g.lunarYear); return `<button class="prow" data-act="person" data-id="${esc(p.id)}"><span class="dbox" style="width:54px;height:58px"><b style="font-size:1.25rem">${g.lunar.d}</b><span>${boxM(g.lunar.m)}</span></span><span style="flex:1"><span class="pname">${esc(title(p))}</span><br><span class="pmeta">${esc(role(p))}</span><br><span class="pill ${g.days <= 30 ? 'hot' : ''}">${k !== 'gio' ? GIO_NAME[k] + ' · ' : ''}${dayText(g.days)} · ${g.solar.d}/${g.solar.m}/${g.solar.y}</span></span></button>`; }).join('') || '<p class="muted">Chưa có ngày giỗ nào.</p>'}</section>`;
+  if (unknown.length) h += `<section class="card"><div class="sec-h"><h2>Chưa rõ ngày giỗ</h2><span class="muted small">${unknown.length} người</span></div><p class="small muted" style="margin-top:0">Thiếu ngày mất. Bấm vào từng người, chọn Sửa thông tin để bổ sung ngày mất âm lịch.</p><div class="ppl">${unknown.slice(0, 40).map((p) => prow(p)).join('')}</div></section>`;
   return h + '</div>';
+}
+async function doIcsLe() {
+  const ev = lunarEvents(new Date(), 730, { noGio: true });
+  const pad = (n) => String(n).padStart(2, '0'), ymd = (d) => d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GiaPhaPhamVan//VI', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Lịch âm – lễ tết'];
+  const st = ymd(new Date()) + 'T000000Z';
+  ev.forEach((e, i) => { const nx = new Date(e.date.getTime() + DAY); L.push('BEGIN:VEVENT', 'UID:le-' + ymd(e.date) + '-' + e.key + '@giapha', 'DTSTAMP:' + st, 'DTSTART;VALUE=DATE:' + ymd(e.date), 'DTEND;VALUE=DATE:' + ymd(nx), 'SUMMARY:' + e.title.replace(/[,;]/g, ' '), 'DESCRIPTION:Ngày ' + e.lunar.d + '/' + e.lunar.m + ' âm lịch', 'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:Ngày mai: ' + e.title.replace(/[,;]/g, ' '), 'END:VALARM', 'END:VEVENT'); });
+  L.push('END:VCALENDAR');
+  await saveFile('lich-am-le-tet.ics', L.join('\r\n'));
 }
 
 /* ---------- Thêm ---------- */
@@ -727,6 +816,9 @@ function vCaidat() {
     const st = S.settings;
     h += `<section class="card"><div class="sec-h"><h2>Thông tin dòng họ</h2></div><form class="form" style="padding:0" data-form="settings">
       <label>Tên hiển thị<input name="title" value="${esc(st.title || 'Gia Phả Họ Phạm Văn')}"></label>
+      <label>Dòng họ (dùng trong văn khấn)<input name="hoKhan" value="${esc(st.hoKhan || 'họ Phạm')}"></label>
+      <label>Người đứng khấn<input name="nguoiKhan" value="${esc(st.nguoiKhan || '')}" placeholder="ví dụ: Phạm Minh Hoàng"></label>
+      <label>Địa chỉ nhà (dùng trong văn khấn)<input name="diaChi" value="${esc(st.diaChi || '')}" placeholder="ví dụ: thôn …, xã Hiệp Lực, huyện Ninh Giang, tỉnh Hải Dương"></label>
       <label>Thủy tổ (gốc của phả đồ)<select name="rootId">${personOptions(st.rootId || '', 'Tự động chọn')}</select></label>
       <label>Màu mặc định cho người mới mở<select name="defaultTheme">${THEMES.map(([k, n]) => `<option value="${k}" ${(st.defaultTheme || 'do') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="two"><label>Ghi “Cụ ông / Cụ bà” cho đời từ I đến<select name="titleGen">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(st.titleGen == null ? 3 : +st.titleGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không ghi'}</option>`).join('')}</select></label>
@@ -765,9 +857,10 @@ function personSheet(id) {
     ${fa || mo ? `<h3 class="small muted" style="margin:18px 0 8px">Cha mẹ</h3><div class="rel">${[fa, mo].filter(Boolean).map(relBtn).join('')}</div>` : ''}
     ${sps.length ? `<h3 class="small muted" style="margin:18px 0 8px">${p.sex === 'F' ? 'Chồng' : 'Vợ'}</h3><div class="rel">${sps.map(relBtn).join('')}</div>` : ''}
     ${kids.length ? `<h3 class="small muted" style="margin:18px 0 8px">Con (${kids.length})</h3><div class="rel">${kids.map(relBtn).join('')}</div>` : ''}
+    ${(() => { const ms = tangMilestones(p); const t0 = d0(new Date()); if (!ms.length || ms[ms.length - 1].date < new Date(t0.getTime() - 30 * DAY)) return ''; return `<h3 class="small muted" style="margin:18px 0 8px">Các lễ sau tang</h3>${ms.map((e, i) => `<button class="evr ${e.date < t0 ? 'past' : 'k-tang'}" data-act="vktang" data-id="${esc(p.id)}" data-i="${i}"><span class="evd"><b>${e.date.getDate()}/${e.date.getMonth() + 1}</b><small>${e.date.getFullYear()}</small></span><span style="flex:1"><span class="pname">${esc(e.title)}</span><br><span class="pmeta">${e.date < t0 ? 'Đã qua' : WD[e.date.getDay()]}</span></span></button>`).join('')}`; })()}
     ${alb ? `<a class="btn ghost" style="margin-top:16px;text-decoration:none" href="${esc(alb)}" target="_blank" rel="noopener">${I.photo} Xem album ảnh</a>` : ''}
     <div class="acts2" style="margin-top:20px">
-      ${l ? `<button class="btn ghost" data-act="ics-one" data-id="${esc(p.id)}">${I.cal} Thêm ngày giỗ vào lịch</button>` : ''}
+      ${l ? `<button class="btn ghost" data-act="vkgio" data-id="${esc(p.id)}">📜 Văn khấn, chuẩn bị giỗ</button><button class="btn ghost" data-act="ics-one" data-id="${esc(p.id)}">${I.cal} Thêm ngày giỗ vào lịch</button>` : ''}
       <button class="btn ghost" data-act="xh-with" data-id="${esc(p.id)}">${I.users} Xưng hô</button>
       <button class="btn ghost" data-act="chart-from" data-id="${esc(p.id)}">Sơ đồ quanh người này</button>
     </div>
@@ -1004,7 +1097,7 @@ document.addEventListener('submit', (e) => {
   const kind = f.dataset.form;
   if (kind === 'person') guard(submitPerson)(f);
   if (kind === 'settings') guard(async () => {
-    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, deadGen: +f.elements.deadGen.value });
+    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value });
     await S.db.doc('settings/main').set(st); toast('Đã lưu cài đặt');
   })();
   if (kind === 'admin') guard(async () => {
@@ -1093,6 +1186,12 @@ document.addEventListener('click', (e) => {
     bkapply: guard(bkApply),
     bkfrom: () => { S.bk.field = b.dataset.v; S.bk.onlyEmpty = true; S.bk.sel = null; closeSheet(); go('hangloat'); },
     markdead: guard(async () => { const q = clean(P(id)); delete q._autoDead; q.living = false; await savePerson(q, 'Đánh dấu đã mất: ' + q.name); toast('Đã cập nhật'); personSheet(id); }),
+    ev: () => { const e = (S._ev || [])[+b.dataset.i]; if (e) eventSheet(e); },
+    evh: () => { const e = (S._evHome || [])[+b.dataset.i]; if (e) eventSheet(e); },
+    'ics-le': () => doIcsLe(),
+    copyvk: async () => { try { await navigator.clipboard.writeText(S._vk || ''); toast('Đã sao chép văn khấn'); } catch (e) { toast('Hãy nhấn giữ để chọn và sao chép'); } },
+    vkgio: () => { const p = P(id), g = Core.nextGio(p); if (!g) return; eventSheet({ date: g.date, lunar: { d: g.lunar.d, m: g.lunar.m, y: g.lunarYear }, key: gioKind(p, g.lunarYear), title: GIO_NAME[gioKind(p, g.lunarYear)] + ' ' + dn(p), kind: 'gio', p }); },
+    vktang: () => { const p = P(id), e = tangMilestones(p)[+b.dataset.i]; if (e) eventSheet(Object.assign({ lunar: Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()) }, e)); },
     slist: () => statSheet(b.dataset.v, b.dataset.a),
     cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },

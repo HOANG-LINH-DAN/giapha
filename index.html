@@ -82,7 +82,7 @@ nav.tabs svg{width:24px;height:24px}
 <nav class="tabs" aria-label="Điều hướng chính">
   <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Trang chủ</a>
   <a href="#tree" data-tab="tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/></svg>Phả đồ</a>
-  <a href="#gio" data-tab="gio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Lịch giỗ</a>
+  <a href="#gio" data-tab="gio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Lịch âm</a>
   <a href="#more" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>Thêm <span id="moreBadge"></span></span></a>
 </nav>
 
@@ -282,6 +282,16 @@ nav.tabs svg{width:24px;height:24px}
 .age{display:flex;flex-direction:column;align-items:center;background:var(--pri);color:var(--on);border-radius:14px;padding:8px 12px;flex:none}
 .age b{font:700 1.6rem/1 'Noto Serif',serif}.age small{font-size:.7rem}
 .rank{width:22px;text-align:center;font-weight:700;color:var(--mut);flex:none}
+.evr{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;text-align:left;color:inherit;padding:8px 4px;border-bottom:1px solid var(--line);min-height:56px;border-left:4px solid transparent;padding-left:8px}
+.evr:last-child{border-bottom:0}
+.evd{display:flex;flex-direction:column;align-items:center;width:52px;flex:none}
+.evd b{font:700 1.05rem 'Noto Serif',serif}.evd small{font-size:.66rem;color:var(--mut)}
+.k-gio{border-left-color:#7A1712!important}.k-tang{border-left-color:#3B3B3B!important}.k-le{border-left-color:#D9A84B!important}.k-thang{border-left-color:#BFD3F7!important}
+.evr.past{opacity:.55}
+.legend{font-size:.7rem;color:var(--mut);display:flex;gap:4px;align-items:center}.legend i{display:inline-block;width:10px;height:10px;border-left:4px solid;margin-left:6px}
+.hl{border:1.5px solid var(--gold)}
+.prep{margin:0;padding-left:20px;font-size:.92rem}.prep li{margin:3px 0}
+.vk{white-space:pre-line;background:var(--soft);border-radius:14px;padding:14px;font:1rem/1.6 'Noto Serif',serif}
 .facts2{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .facts2 button{display:flex;align-items:center;gap:10px;border:0;background:var(--soft);border-radius:14px;padding:8px 10px;text-align:left;color:inherit;min-height:52px}
 </style>
@@ -290,6 +300,7 @@ nav.tabs svg{width:24px;height:24px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script src="core.js"></script>
+<script src="guides.js"></script>
 <script src="sample.js"></script>
 <script src="app.js"></script>
 </body>

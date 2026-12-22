@@ -100,6 +100,12 @@ const Core = (() => {
     }
     return lunar2solar(Math.min(ld, 29), lm, ly, 0);
   }
+  // Ngày tiết Thanh minh (Mặt Trời ở 15°), theo giờ Việt Nam
+  function thanhMinh(y) {
+    const lon = (d) => sunLongitude(jdFromDate(d, 4, y) - 0.5 - TZ / 24) * 180 / PI;
+    for (let d = 2; d <= 7; d++) if (lon(d) < 15 && lon(d + 1) >= 15) return { d, m: 4, y };
+    return { d: 5, m: 4, y };
+  }
   const CAN = ['Giáp', 'Ất', 'Bính', 'Đinh', 'Mậu', 'Kỷ', 'Canh', 'Tân', 'Nhâm', 'Quý'];
   const CHI = ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'];
   const canChi = (y) => CAN[(y + 6) % 10] + ' ' + CHI[(y + 8) % 12];
@@ -538,7 +544,7 @@ const Core = (() => {
         const ds = s.y + pad(s.m) + pad(s.d), de = nx.getFullYear() + pad(nx.getMonth() + 1) + pad(nx.getDate());
         L.push('BEGIN:VEVENT', 'UID:' + it.p.id + '-' + ly + '@giapha', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + ds, 'DTEND;VALUE=DATE:' + de,
           'SUMMARY:' + esc('Giỗ ' + it.title), 'DESCRIPTION:' + esc('Ngày ' + l.d + ' tháng ' + thangTen(l.m) + ' âm lịch (năm ' + canChi(ly) + ')'),
-          'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc('Ngày mai giỗ ' + it.title), 'END:VALARM', 'END:VEVENT');
+          'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc('Ngày mai giỗ ' + it.title), 'END:VALARM', 'END:VEVENT');
       }
     }
     L.push('END:VCALENDAR');
@@ -550,6 +556,6 @@ const Core = (() => {
     const l = solar2lunar(o.d, o.m, o.y);
     return l.d + '/' + l.m + (l.leap ? ' nhuận' : '') + ' năm ' + canChi(l.y);
   }
-  return { nameMatch, nameScore, HV, autoSchool, eduText, jobText, lunarText, solar2lunar, lunar2solar, gioInLunarYear, canChi, thangTen, fold, roman, uid, fmtDate, parseDateText, parseGedcom, decodeGed, toGedcom, build, ageAm, lunarOfDeath, nextGio, relation, icsFor };
+  return { thanhMinh, nameMatch, nameScore, HV, autoSchool, eduText, jobText, lunarText, solar2lunar, lunar2solar, gioInLunarYear, canChi, thangTen, fold, roman, uid, fmtDate, parseDateText, parseGedcom, decodeGed, toGedcom, build, ageAm, lunarOfDeath, nextGio, relation, icsFor };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
