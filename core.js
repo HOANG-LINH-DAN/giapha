@@ -182,20 +182,24 @@ const Core = (() => {
     return { hocVan: lv, truong: school + (y ? ' (tốt nghiệp ' + y + ')' : '') };
   }
   // Học vấn tự tính theo năm sinh cho trẻ em và người trẻ
-  const HV = { khong: 'Không đi học', tieuhoc: 'Tiểu học', thcs: 'THCS', thpt: 'THPT', trungcap: 'Trung cấp', caodang: 'Cao đẳng', daihoc: 'Đại học', thacsi: 'Thạc sĩ', tiensi: 'Tiến sĩ' };
+  const HV = { khong: 'Không đi học', nhatre: 'Nhà trẻ', maugiao: 'Mẫu giáo', tieuhoc: 'Tiểu học', thcs: 'THCS', thpt: 'THPT', trungcap: 'Trung cấp', caodang: 'Cao đẳng', daihoc: 'Đại học', thacsi: 'Thạc sĩ', tiensi: 'Tiến sĩ' };
+  // Tuổi đi học tính theo năm học (bắt đầu tháng 9): năm học sy, trẻ sinh năm by thì "tuổi đi học" = sy - by.
+  // 1–2 tuổi: nhà trẻ · 3, 4, 5 tuổi: mẫu giáo bé, nhỡ, lớn · 6 tuổi: lớp 1 … 17 tuổi: lớp 12.
   function autoSchool(p, now) {
     if (!p.living || !p.birth || !p.birth.y || p.birth.approx) return null;
     now = now || new Date();
-    const sy = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1; // năm học bắt đầu tháng 9
-    const grade = sy - p.birth.y - 5, age = now.getFullYear() - p.birth.y;
-    if (grade <= -3) return { label: 'Chưa đi học', job: 'Trẻ nhỏ' };
-    if (grade <= 0) return { label: 'Mầm non', job: 'Trẻ nhỏ' };
-    if (grade <= 5) return { label: 'Lớp ' + grade + ' · Tiểu học', job: 'Học sinh' };
-    if (grade <= 9) return { label: 'Lớp ' + grade + ' · THCS', job: 'Học sinh' };
-    if (grade <= 12) return { label: 'Lớp ' + grade + ' · THPT', job: 'Học sinh' };
-    if (grade <= 16 && age <= 22) return { label: 'Có thể đang học đại học, cao đẳng (năm ' + (grade - 12) + ')', job: age < 19 ? 'Sinh viên' : '' };
+    const sy = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+    const t = sy - p.birth.y, grade = t - 5, age = now.getFullYear() - p.birth.y;
+    if (t < 1) return { label: 'Chưa đi học', level: '', job: 'Trẻ nhỏ' };
+    if (t <= 2) return { label: 'Nhà trẻ', level: 'nhatre', job: 'Trẻ nhỏ' };
+    if (t <= 5) return { label: 'Mẫu giáo lớp ' + ['Bé', 'Nhỡ', 'Lớn'][t - 3], level: 'maugiao', job: 'Trẻ nhỏ' };
+    if (grade <= 5) return { label: 'Lớp ' + grade + ' · Tiểu học', level: 'tieuhoc', job: 'Học sinh' };
+    if (grade <= 9) return { label: 'Lớp ' + grade + ' · THCS', level: 'thcs', job: 'Học sinh' };
+    if (grade <= 12) return { label: 'Lớp ' + grade + ' · THPT', level: 'thpt', job: 'Học sinh' };
+    if (grade <= 16 && age <= 22) return { label: 'Có thể đang học đại học, cao đẳng (năm ' + (grade - 12) + ')', level: 'daihoc', job: age < 19 ? 'Sinh viên' : '' };
     return null;
   }
+  function eduLevel(p) { if (p.hocVan) return p.hocVan; const a = autoSchool(p); return a ? a.level : ''; }
   function eduText(p) {
     if (p.hocVan || p.lopHoc || p.truong) {
       const parts = [];
@@ -568,6 +572,6 @@ const Core = (() => {
     const l = solar2lunar(o.d, o.m, o.y);
     return l.d + '/' + l.m + (l.leap ? ' nhuận' : '') + ' năm ' + canChi(l.y);
   }
-  return { thanhMinh, nameMatch, nameScore, HV, autoSchool, eduText, jobText, lunarText, solar2lunar, lunar2solar, gioInLunarYear, canChi, thangTen, fold, roman, uid, fmtDate, parseDateText, parseGedcom, decodeGed, toGedcom, build, ageAm, lunarOfDeath, nextGio, relation, icsFor };
+  return { thanhMinh, nameMatch, nameScore, HV, autoSchool, eduLevel, eduText, jobText, lunarText, solar2lunar, lunar2solar, gioInLunarYear, canChi, thangTen, fold, roman, uid, fmtDate, parseDateText, parseGedcom, decodeGed, toGedcom, build, ageAm, lunarOfDeath, nextGio, relation, icsFor };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
