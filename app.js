@@ -157,7 +157,7 @@ function vHome() {
   }
   if (S.list.length) h += statsHtml();
   if (pend) h += `<div class="banner"><span style="flex:1"><b>${pend} đề xuất chờ duyệt</b><br><span class="small muted">Họ hàng vừa gửi cập nhật</span></span><button class="btn" data-act="go" data-v="duyet">Duyệt</button></div>`;
-  h += `<div class="qa"><button data-act="go" data-v="xungho"><span class="ic">${I.users}</span>Tra xưng hô</button>
+  h += `<div class="qa"><button data-act="go" data-v="hohang"><span class="ic">${I.users}</span>Họ hàng của tôi</button>
     <button data-act="${S.me.admin ? 'add-new' : 'suggest-new'}"><span class="ic">${I.plus}</span>${S.me.admin ? 'Thêm người' : 'Đề xuất thêm'}</button>
     <button data-act="pdf"><span class="ic">${I.print}</span>In gia phả</button></div>`;
   const albums = (S.settings.albums || []).filter((a) => safeUrl(a.url));
@@ -642,6 +642,7 @@ function vMore() {
   const pend = pending().length, a = S.me.admin;
   const item = (act, ic, t, sub, badge = '') => `<button data-act="${act}"><span class="ic">${ic}</span><span class="tx"><b>${t} ${badge}</b><span>${sub}</span></span><span class="muted">${I.chev}</span></button>`;
   let h = bar('Thêm') + `<div class="wrap pad"><section class="card" style="padding:4px 14px"><div class="menu">
+    ${item('go:hohang', I.users, 'Họ hàng của tôi', 'Bên nội, bên ngoại, bên vợ chồng và cách xưng hô')}
     ${item('go:xungho', I.users, 'Tra cách xưng hô', 'Chọn hai người, xem gọi nhau là gì')}
     ${item('go:duyet', I.check, a ? 'Duyệt đề xuất' : 'Đề xuất của tôi', a ? 'Họ hàng xác nhận, sửa, bổ sung' : 'Theo dõi các đề xuất đã gửi', pend && a ? `<span class="badge">${pend}</span>` : '')}
     ${item('go:album', I.photo, 'Album ảnh', 'Link album Google Photos của dòng họ')}
@@ -697,6 +698,38 @@ function vXungho() {
       <p class="small muted">Cách gọi theo miền Bắc. Mỗi vùng và mỗi gia đình có thể gọi khác một chút.</p>`;
   }
   return h + '</div>';
+}
+
+/* ---------- Họ hàng của tôi ---------- */
+function relativesOf(meId) {
+  const me = P(meId); if (!me) return null;
+  const G = { giadinh: [], noi: [], ngoai: [], vochong: [], xa: [] };
+  S.list.forEach((p) => {
+    if (p.id === meId) return;
+    const r = Core.relation(S.M, meId, p.id); if (!r || r.call === 'Chưa xác định') return;
+    let g = r.side || 'xa';
+    if (g === 'nội' || g === 'ngoại') { if ((r.dA <= 1 && r.dB <= 1) || r.dA === 0 || (r.dB === 0 && r.dA === 1)) g = 'giadinh'; else g = g === 'nội' ? 'noi' : 'ngoai'; }
+    if (r.dA === 0 && r.dB <= 2 && !r.inlaw) g = 'giadinh';
+    if (g === 'xa' && r.gen != null && Math.abs(r.gen) > 3) return;
+    const order = r.dA != null ? (r.dB - r.dA) : -(r.gen || 0);
+    G[g].push({ p, r, order });
+  });
+  Object.values(G).forEach((a) => a.sort((x, y) => x.order - y.order || ((x.p.birth && x.p.birth.y) || 9999) - ((y.p.birth && y.p.birth.y) || 9999)));
+  return G;
+}
+function vHohang() {
+  let h = bar('Họ hàng của tôi', 'more') + `<div class="wrap pad"><section class="card form" style="padding:16px">${pickBox('A', S.xA, 'Tôi là')}</section>`;
+  const G = S.xA && relativesOf(S.xA);
+  if (!G) return h + '<p class="small muted">Chọn mình là ai để xem họ hàng hai bên nội, ngoại và cách xưng hô với từng người.</p></div>';
+  const SEC = [['giadinh', 'Gia đình', 'Cha mẹ, vợ chồng, anh chị em ruột, con cháu'], ['noi', 'Bên nội', 'Họ hàng bên bố'], ['ngoai', 'Bên ngoại', 'Họ hàng bên mẹ'], ['vochong', 'Bên ' + (P(S.xA).sex === 'F' ? 'chồng' : 'vợ'), 'Họ hàng bên ' + (P(S.xA).sex === 'F' ? 'nhà chồng' : 'nhà vợ')], ['xa', 'Họ hàng xa, thông gia', 'Liên hệ qua nhiều đời hoặc qua hôn nhân']];
+  const total = Object.values(G).reduce((a, x) => a + x.length, 0);
+  h += `<div class="chips2">${SEC.map(([k, t]) => G[k].length ? `<a href="#hh-${k}" class="chip2">${t} <b>${G[k].length}</b></a>` : '').join('')}</div>`;
+  SEC.forEach(([k, t, sub]) => {
+    if (!G[k].length) return;
+    h += `<section class="card" id="hh-${k}" style="padding:10px 14px"><div class="sec-h" style="margin:4px 0 2px"><h2>${t}</h2><span class="muted small">${G[k].length} người</span></div><p class="small muted" style="margin:0 0 6px">${sub}</p>
+      ${G[k].map(({ p, r }) => `<button class="prow" data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1;min-width:0"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc(r.note || years(p))}</span></span><span class="callb">${esc(r.call)}</span></button>`).join('')}</section>`;
+  });
+  return h + `<p class="small muted">Tìm thấy ${total} người có liên hệ với ${esc(P(S.xA).name)}. Cách gọi theo miền Bắc; với họ hàng xa, app gợi ý theo vai vế (trên hay dưới mấy đời).</p></div>`;
 }
 
 /* ---------- Duyệt ---------- */
@@ -874,6 +907,7 @@ function personSheet(id) {
     <div class="acts2" style="margin-top:20px">
       ${l ? `<button class="btn ghost" data-act="vkgio" data-id="${esc(p.id)}">📜 Văn khấn, chuẩn bị giỗ</button><button class="btn ghost" data-act="ics-one" data-id="${esc(p.id)}">${I.cal} Thêm ngày giỗ vào lịch</button>` : ''}
       <button class="btn ghost" data-act="xh-with" data-id="${esc(p.id)}">${I.users} Xưng hô</button>
+      <button class="btn ghost" data-act="hh-of" data-id="${esc(p.id)}">Họ hàng của người này</button>
       <button class="btn ghost" data-act="chart-from" data-id="${esc(p.id)}">Sơ đồ quanh người này</button>
     </div>
     ${S.me.admin && !S.sample ? `<div class="acts2" style="margin-top:10px"><button class="btn" data-act="edit" data-id="${esc(p.id)}">Sửa thông tin</button><button class="btn ghost" data-act="add-child" data-id="${esc(p.id)}">${I.plus} Thêm con</button><button class="btn ghost" data-act="add-spouse" data-id="${esc(p.id)}">${I.plus} Thêm ${p.sex === 'F' ? 'chồng' : 'vợ'}</button>${p.living ? `<button class="btn ghost" data-act="markdead" data-id="${esc(p.id)}">✝ Đánh dấu đã mất</button>` : ''}<button class="btn ghost" data-act="photo" data-id="${esc(p.id)}">${I.photo} ${S.photos[p.id] ? 'Đổi ảnh' : 'Thêm ảnh'}</button><button class="btn ghost" data-act="merge" data-id="${esc(p.id)}">Gộp người trùng</button><button class="btn ghost" data-act="del" data-id="${esc(p.id)}">Xóa</button></div>`
@@ -1099,8 +1133,8 @@ async function doIcs(list) {
 }
 
 /* ---------- Điều hướng ---------- */
-const VIEWS = { hangloat: vBulk, home: vHome, tree: vTree, gio: vGio, more: vMore, xungho: vXungho, duyet: vDuyet, log: vLog, caidat: vCaidat, album: vAlbum };
-const TABOF = { hangloat: 'more', home: 'home', tree: 'tree', gio: 'gio', more: 'more', xungho: 'more', duyet: 'more', log: 'more', caidat: 'more', album: 'more' };
+const VIEWS = { hohang: vHohang, hangloat: vBulk, home: vHome, tree: vTree, gio: vGio, more: vMore, xungho: vXungho, duyet: vDuyet, log: vLog, caidat: vCaidat, album: vAlbum };
+const TABOF = { hohang: 'more', hangloat: 'more', home: 'home', tree: 'tree', gio: 'gio', more: 'more', xungho: 'more', duyet: 'more', log: 'more', caidat: 'more', album: 'more' };
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else render(); }
 function render(keepFocus) {
   const v = VIEWS[S.view] ? S.view : 'home';
@@ -1111,7 +1145,7 @@ function render(keepFocus) {
   if (S.view === 'tree' && S.treeMode === 'chart') setupChart();
   if (keepFocus && fid && $('#' + fid)) { const e = $('#' + fid); e.focus(); try { e.setSelectionRange(pos, pos); } catch (_) {} }
 }
-function route() { const h = location.hash.slice(1); S.view = VIEWS[h] ? h : 'home'; render(); scrollTo(0, 0); }
+function route() { const h = location.hash.slice(1); if (/^hh-/.test(h)) { const el = document.getElementById(h); if (el) el.scrollIntoView({ behavior: 'smooth' }); return; } S.view = VIEWS[h] ? h : 'home'; render(); scrollTo(0, 0); }
 addEventListener('hashchange', route);
 
 /* ---------- Sự kiện ---------- */
@@ -1308,6 +1342,7 @@ document.addEventListener('click', (e) => {
     scope: () => { S.statScope = b.dataset.v; ls.set('gp-scope', S.statScope); render(); },
     merge: () => mergeSheet(id),
     mgpick: guard(() => mergePeople($('#mgs').dataset.keep, id)),
+    'hh-of': () => { S.xA = id; closeSheet(); go('hohang'); },
     slist: () => statSheet(b.dataset.v, b.dataset.a),
     cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },
