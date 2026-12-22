@@ -43,7 +43,10 @@ function applyTheme() {
 function rebuild() {
   S.M = Core.build(S.list, S.settings.rootId);
   const dg = S.settings.deadGen == null ? 3 : +S.settings.deadGen;
-  if (dg) S.list.forEach((p) => { const g = S.M.gen[p.id]; if (g && g <= dg && p.living) { p.living = false; p._autoDead = true; } });
+  // Chỉ coi là đã mất khi KHÔNG có năm sinh (các cụ đời trước); ai có năm sinh rõ thì giữ nguyên
+  const yr = new Date().getFullYear();
+  const aliveSpouse = (p) => (p.spouses || []).some((x) => { const q = S.M.byId[x]; return q && q.living && q.birth && q.birth.y && q.birth.y > yr - 100; });
+  if (dg) S.list.forEach((p) => { const g = S.M.gen[p.id]; const by = p.birth && p.birth.y; if (g && g <= dg && p.living && (!by || by < yr - 100) && !aliveSpouse(p)) { p.living = false; p._autoDead = true; } });
 }
 
 /* ---------- Tiện ích hiển thị ---------- */
@@ -53,7 +56,10 @@ const avatar = (p, cls = '') => { const ph = S.photos[p.id]; return `<span class
 const TITLE_RE = /^(cụ|bà|ông|kỵ|cố)(\s|$)/iu;
 function dn(p) { // tên kèm chức danh Cụ ông / Cụ bà cho các đời trên
   const g = S.M && S.M.gen[p.id], lim = S.settings.titleGen == null ? 3 : +S.settings.titleGen;
-  if (g && g <= lim && !TITLE_RE.test(p.name)) return (p.sex === 'F' ? 'Cụ bà ' : 'Cụ ông ') + p.name;
+  const yr = new Date().getFullYear(), ageOf = (q) => (q && q.birth && q.birth.y && !q.birth.approx ? yr - q.birth.y + 1 : 0);
+  let a = ageOf(p); if (!a && p.living) a = Math.max(0, ...(p.spouses || []).map((x) => ageOf(S.M.byId[x])));
+  const old = !p.living || a >= 70 || (!a && !p.living);
+  if (g && g <= lim && old && !TITLE_RE.test(p.name)) return (p.sex === 'F' ? 'Cụ bà ' : 'Cụ ông ') + p.name;
   return p.name;
 }
 const hidden = (p) => p.living && S.settings.hideLiving && !S.me.admin;
@@ -125,7 +131,7 @@ function vHome() {
   const pend = S.me.admin ? pending().length : 0;
   let h = `<header class="hero"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">范</span><span class="hello">${S.me.name ? 'Xin chào, ' + esc(S.me.name) : 'Uống nước nhớ nguồn'}</span></div></div>
     <h1>${esc(familyTitle())}</h1>
-    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${total}</b> thành viên</span><span class="chip"><b>${M.rootSons.filter((x) => x.sex !== 'F').length || M.rootSons.length}</b> chi</span></div></header>
+    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter((p) => M.blood.has(p.id)).length}</b> nội tộc</span><span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span><span class="chip"><b>${M.rootSons.filter((x) => x.sex !== 'F').length || M.rootSons.length}</b> chi</span></div></header>
     <div class="wrap lift">
     <label class="search">${I.search}<input id="q" type="search" placeholder="Tìm người thân theo tên…" aria-label="Tìm thành viên" value="${esc(S.q)}" autocomplete="off"></label>`;
   if (S.q.trim()) {
@@ -197,14 +203,16 @@ function statPeople(kind, arg) {
     case 'fam': return { t: 'Các gia đình', list: byGen(L.filter((p) => p.sex === 'M' && (p.spouses || []).length)), ex: (p) => 'vợ: ' + (p.spouses || []).map(P).filter(Boolean).map((x) => x.name).join(', ') };
     case 'male': return { t: 'Con trai trong họ', list: byGen(L.filter((p) => M.blood.has(p.id) && p.sex === 'M')) };
     case 'female': return { t: 'Con gái trong họ', list: byGen(L.filter((p) => M.blood.has(p.id) && p.sex === 'F')) };
-    case 'inlaw': return { t: 'Dâu và rể', list: byGen(L.filter((p) => M.gen[p.id] && !M.blood.has(p.id))) };
+    case 'inlaw': return { t: 'Dâu và rể', list: byGen(L.filter((p) => M.gen[p.id] && !M.blood.has(p.id))), ex: (p) => { const s0 = (p.spouses || []).map(P).find((x) => x && M.blood.has(x.id)); return s0 ? (p.sex === 'F' ? 'vợ ông ' : 'chồng bà ') + s0.name.split(' ').pop() : ''; } };
     case 'age': return { t: 'Tuổi thọ của người đã mất', list: L.filter((p) => !p.living && Core.ageAm(p)).sort((a, b) => Core.ageAm(b) - Core.ageAm(a)), ex: (p) => Core.ageAm(p) + ' tuổi' };
     case 'gio': return { t: 'Ngày giỗ trong tháng ' + Core.thangTen(tl.m) + ' (âm lịch)', list: L.filter((p) => { const l = !p.living && Core.lunarOfDeath(p); return l && l.m === tl.m; }).sort((a, b) => Core.lunarOfDeath(a).d - Core.lunarOfDeath(b).d), ex: (p) => { const l = Core.lunarOfDeath(p), g = Core.nextGio(p); return 'ngày ' + l.d + '/' + l.m + ' âm' + (g ? ' · ' + g.solar.d + '/' + g.solar.m + ' dương' : ''); } };
     case 'bday': return { t: 'Sinh nhật tháng ' + (now.getMonth() + 1), list: L.filter((p) => p.living && p.birth && p.birth.m === now.getMonth() + 1 && !hidden(p)).sort((a, b) => (a.birth.d || 0) - (b.birth.d || 0)), ex: (p) => (p.birth.d ? 'ngày ' + p.birth.d + '/' + p.birth.m : '') + (p.birth.y && !p.birth.approx ? ' · tròn ' + (yr - p.birth.y) + ' tuổi' : '') };
-    case 'ngoai': return { t: 'Ngoại tộc (con cháu bên con gái)', list: L.filter((p) => M.ngoai[p.id]) };
+    case 'ngoai': return { t: 'Ngoại tộc (con cháu bên con gái)', list: L.filter((p) => M.ngoai[p.id]), ex: (p) => { const v = P(M.ngoai[p.id].via); return v ? 'nhánh bà ' + v.name.split(' ').pop() : ''; } };
+    case 'noi': return { t: 'Nội tộc (con cháu theo dòng con trai)', list: byGen(L.filter((p) => M.blood.has(p.id))), ex: (p) => 'Đời ' + Core.roman(M.gen[p.id]) };
+    case 'none': return { t: 'Chưa xếp vào cây', list: L.filter((p) => !M.gen[p.id] && !M.ngoai[p.id]), ex: () => 'cần nối cha mẹ' };
     case 'photo': return { t: 'Người đã có ảnh', list: byGen(L.filter((p) => S.photos[p.id])) };
     case 'prov': { const nm = { o: 'Nơi ở', que: 'Quê quán', sinh: 'Nơi sinh' }[S.provMode]; return { t: arg ? nm + ': ' + arg : 'Chưa có thông tin ' + nm.toLowerCase(), list: byGen(L.filter((p) => province(p) === arg)), ex: (p) => (S.provMode === 'que' ? (queOf(p) || {}).text : S.provMode === 'sinh' ? p.place : p.addr) || '' }; }
-    case 'elder': return { t: 'Người cao tuổi (còn sống)', list: L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => a.birth.y - b.birth.y).slice(0, 30), ex: (p) => yr - p.birth.y + 1 + ' tuổi' };
+    case 'elder': return { t: 'Người cao tuổi nhất còn sống', list: L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => a.birth.y - b.birth.y).slice(0, 30), ex: (p) => (p.birth.approx ? '~' : '') + (yr - p.birth.y + 1) + ' tuổi' };
     case 'young': return { t: 'Các cháu nhỏ tuổi nhất', list: L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => b.birth.y - a.birth.y).slice(0, 30), ex: (p) => 'sinh ' + p.birth.y };
   }
   return { t: '', list: [] };
@@ -217,53 +225,65 @@ function statSheet(kind, arg) {
 
 function statsHtml() {
   const M = S.M, L = S.list, now = new Date(), yr = now.getFullYear();
-  const blood = L.filter((p) => M.blood.has(p.id)), inlaw = L.filter((p) => M.gen[p.id] && !M.blood.has(p.id));
-  const male = blood.filter((p) => p.sex === 'M').length, fem = blood.filter((p) => p.sex === 'F').length;
+  const noi = L.filter((p) => M.blood.has(p.id)), dr = L.filter((p) => M.gen[p.id] && !M.blood.has(p.id));
+  const ngoai = L.filter((p) => M.ngoai[p.id]), none = L.filter((p) => !M.gen[p.id] && !M.ngoai[p.id]);
+  const male = noi.filter((p) => p.sex === 'M').length, fem = noi.filter((p) => p.sex === 'F').length;
   const alive = L.filter((p) => p.living).length, dead = L.length - alive;
   const ages = L.filter((p) => !p.living).map(Core.ageAm).filter((a) => a && a > 0 && a < 120);
   const avg = ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : 0;
-  const elder = L.filter((p) => p.living && p.birth && p.birth.y && !p.birth.approx).sort((a, b) => a.birth.y - b.birth.y)[0] || L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => a.birth.y - b.birth.y)[0];
-  const young = L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => b.birth.y - a.birth.y)[0];
+  const elders = L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => a.birth.y - b.birth.y || (!!a.birth.approx - !!b.birth.approx));
   const longest = L.filter((p) => !p.living && Core.ageAm(p)).sort((a, b) => Core.ageAm(b) - Core.ageAm(a))[0];
+  const young = L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => b.birth.y - a.birth.y)[0];
   const photos = Object.keys(S.photos).filter((id) => M.byId[id]).length;
   const couples = L.filter((p) => p.sex === 'M' && (p.spouses || []).length).length;
-  const byGen = []; for (let g = 1; g <= M.maxGen; g++) byGen.push([g, L.filter((p) => M.gen[p.id] === g && M.blood.has(p.id)).length, L.filter((p) => M.gen[p.id] === g && !M.blood.has(p.id)).length]);
+  const byGen = []; for (let g = 1; g <= M.maxGen; g++) byGen.push([g, L.filter((p) => M.gen[p.id] === g && M.blood.has(p.id)).length]);
   const mx = Math.max(1, ...byGen.map((x) => x[1]));
   const sons = M.rootSons.filter((x) => x.sex !== 'F');
   const byChi = sons.map((s, i) => [i === 0 ? 'Chi trưởng' : 'Chi ' + (i + 1), s, L.filter((p) => M.branch[p.id] === s.id && M.blood.has(p.id)).length]);
   const mxc = Math.max(1, ...byChi.map((x) => x[2]));
-  const gioMonth = (() => { const tl = Core.solar2lunar(now.getDate(), now.getMonth() + 1, yr); return L.filter((p) => { const l = !p.living && Core.lunarOfDeath(p); return l && l.m === tl.m; }).length; })();
+  const tl = Core.solar2lunar(now.getDate(), now.getMonth() + 1, yr);
+  const gioMonth = L.filter((p) => { const l = !p.living && Core.lunarOfDeath(p); return l && l.m === tl.m; }).length;
   const bday = L.filter((p) => p.living && p.birth && p.birth.m === now.getMonth() + 1 && !hidden(p)).length;
   const pc = {}; L.forEach((p) => { const t = province(p); pc[t] = (pc[t] || 0) + 1; });
   const provs = Object.entries(pc).sort((a, b) => (a[0] === '') - (b[0] === '') || b[1] - a[1]), mxp = Math.max(1, ...provs.map((x) => x[1]));
-  const pct = (a) => (L.length ? (a * 100 / L.length) : 0).toFixed(1);
+  const pct = (a) => (L.length ? a * 100 / L.length : 0).toFixed(1);
+  const age = (p) => yr - p.birth.y + 1;
   const fact = (p, label, val) => p ? `<button data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pmeta">${label}</span><br><b>${esc(dn(p))}</b></span><b class="serif">${esc(val)}</b></button>` : '';
-  return `<section class="card"><div class="sec-h"><h2>Thống kê dòng họ</h2></div>
+  const grp = (kind, cls, n, t, sub) => `<button class="grp ${cls}" data-act="slist" data-v="${kind}"><b>${n}</b><span class="gt">${t}</span><span class="gs">${sub}</span></button>`;
+  const e0 = elders[0];
+  return `<section class="card"><div class="sec-h"><h2>Nội tộc và ngoại tộc</h2><span class="muted small">${L.length} người</span></div>
+    <div class="grps">
+      ${grp('noi', 'g-noi', noi.length, 'Nội tộc', `Con cháu theo dòng con trai · ${male} nam, ${fem} nữ`)}
+      ${grp('inlaw', 'g-dr', dr.length, 'Dâu, rể', 'Vợ, chồng của người nội tộc')}
+      ${grp('ngoai', 'g-ng', ngoai.length, 'Ngoại tộc', 'Con cháu bên con gái')}
+      ${none.length ? grp('none', 'g-no', none.length, 'Chưa xếp vào cây', 'Cần nối với cha mẹ') : ''}
+    </div>
+    <div class="split" role="img" aria-label="Nội tộc ${noi.length}, dâu rể ${dr.length}, ngoại tộc ${ngoai.length}, chưa xếp ${none.length}"><i style="width:${pct(noi.length)}%;background:#7A1712"></i><i style="width:${pct(dr.length)}%;background:#D9A84B"></i><i style="width:${pct(ngoai.length)}%;background:#8B6FD6"></i><i style="width:${pct(none.length)}%;background:#CFC6B8"></i></div>
+    <p class="small muted" style="margin:6px 0 0">Đời chỉ tính theo con trai. Con gái vẫn thuộc nội tộc, nhưng con của con gái là ngoại tộc.</p></section>
+  ${e0 ? `<section class="card"><div class="sec-h"><h2>Người cao tuổi nhất còn sống</h2><button class="link" data-act="slist" data-v="elder">Xem tất cả</button></div>
+    <button class="elder" data-act="person" data-id="${esc(e0.id)}">${avatar(e0, 'lg')}<span style="flex:1;text-align:left"><span class="pmeta">${esc(role(e0))}</span><br><b class="serif" style="font-size:1.15rem">${esc(dn(e0))}</b><br><span class="pmeta">Sinh ${e0.birth.approx ? 'khoảng ' : ''}${e0.birth.y}</span></span><span class="age"><b>${age(e0)}</b><small>tuổi</small></span></button>
+    <div class="ppl" style="margin-top:6px">${elders.slice(1, 5).map((p, i) => `<button class="prow" data-act="person" data-id="${esc(p.id)}"><span class="rank">${i + 2}</span>${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc(role(p))}</span></span><b class="serif">${p.birth.approx ? '~' : ''}${age(p)} tuổi</b></button>`).join('')}</div>
+    ${elders.some((p) => p.birth.approx) ? '<p class="small muted" style="margin:6px 0 0">Dấu ~ là năm sinh chưa chắc chắn (chỉ biết khoảng năm). Tuổi tính theo tuổi âm.</p>' : '<p class="small muted" style="margin:6px 0 0">Tuổi tính theo tuổi âm.</p>'}</section>` : ''}
+  <section class="card"><div class="sec-h"><h2>Thống kê dòng họ</h2></div>
     <div class="stats">
-      <button class="stat" data-act="slist" data-v="all"><b>${L.length}</b><span>Thành viên</span></button>
       <button class="stat" data-act="go" data-v="tree"><b>${M.maxGen}</b><span>Đời</span></button>
       <button class="stat" data-act="slist" data-v="fam"><b>${couples}</b><span>Gia đình</span></button>
+      <button class="stat" data-act="slist" data-v="photo"><b>${photos}</b><span>Người có ảnh</span></button>
       <button class="stat" data-act="slist" data-v="alive"><b>${alive}</b><span>Còn sống</span></button>
       <button class="stat" data-act="slist" data-v="dead"><b>${dead}</b><span>Đã mất</span></button>
       <button class="stat" data-act="slist" data-v="age"><b>${avg || '—'}</b><span>Tuổi thọ TB</span></button>
+      <button class="stat" data-act="slist" data-v="gio"><b>${gioMonth}</b><span>Giỗ tháng này (âm)</span></button>
+      <button class="stat" data-act="slist" data-v="bday"><b>${bday}</b><span>Sinh nhật tháng này</span></button>
+      <button class="stat" data-act="slist" data-v="all"><b>${L.length}</b><span>Tất cả</span></button>
     </div>
-    <div class="small muted" style="margin-top:14px">Con cháu trong họ: <button class="link" data-act="slist" data-v="male">${male} nam</button> · <button class="link" data-act="slist" data-v="female">${fem} nữ</button> · <button class="link" data-act="slist" data-v="inlaw">${inlaw.length} dâu, rể</button>${Object.keys(M.ngoai || {}).length ? ` · <button class="link" data-act="slist" data-v="ngoai">${Object.keys(M.ngoai).length} ngoại tộc</button>` : ''}</div>
-    <div class="split" role="img" aria-label="${male} nam, ${fem} nữ, ${inlaw.length} dâu rể"><i style="width:${pct(male)}%;background:#9DB5F0"></i><i style="width:${pct(fem)}%;background:#F2B49A"></i><i style="width:${pct(inlaw.length)}%;background:var(--line)"></i></div>
-    <h3 class="small muted" style="margin:16px 0 4px">Con cháu mỗi đời</h3>
-    ${byGen.map(([g, n, il]) => `<button class="brow" data-act="slist" data-v="gen" data-a="${g}"><span>Đời ${Core.roman(g)}</span><i style="width:${n * 100 / mx}%"></i><span class="n">${n}</span></button>`).join('')}<p class="small muted" style="margin:2px 0 0">Chỉ đếm con cháu trong họ (tính theo con trai), không gồm dâu rể và ngoại tộc.</p>
-    ${byChi.length > 1 ? `<h3 class="small muted" style="margin:16px 0 4px">Theo chi</h3>${byChi.map(([t, s, n]) => `<button class="brow" data-act="slist" data-v="chi" data-a="${esc(s.id)}"><span>${t}</span><i style="width:${n * 100 / mxc}%;background:var(--pri)"></i><span class="n">${n}</span></button>`).join('')}` : ''}
+    <h3 class="small muted" style="margin:16px 0 4px">Con cháu nội tộc mỗi đời</h3>
+    ${byGen.map(([g, n]) => `<button class="brow" data-act="slist" data-v="gen" data-a="${g}"><span>Đời ${Core.roman(g)}</span><i style="width:${n * 100 / mx}%"></i><span class="n">${n}</span></button>`).join('')}
+    ${byChi.length > 1 ? `<h3 class="small muted" style="margin:16px 0 4px">Nội tộc theo chi</h3>${byChi.map(([t, s, n]) => `<button class="brow" data-act="slist" data-v="chi" data-a="${esc(s.id)}"><span>${t}</span><i style="width:${n * 100 / mxc}%;background:var(--pri)"></i><span class="n">${n}</span></button>`).join('')}` : ''}
     ${provs.length ? `<h3 class="small muted" style="margin:16px 0 6px">Theo tỉnh</h3><div class="seg" role="group" aria-label="Thống kê theo" style="margin-bottom:6px">${[['o', 'Nơi ở'], ['que', 'Quê quán'], ['sinh', 'Nơi sinh']].map(([k, n]) => `<button data-act="pmode" data-v="${k}" aria-pressed="${S.provMode === k}">${n}</button>`).join('')}</div>${provs.map(([t, n]) => `<button class="brow" data-act="slist" data-v="prov" data-a="${esc(t)}"><span>${esc(t || 'Chưa rõ')}</span><i style="width:${n * 100 / mxp}%;background:${t ? '#8B6FD6' : 'var(--line)'}"></i><span class="n">${n}</span></button>`).join('')}` : ''}
     <div class="facts2">
-      ${fact(elder, 'Cao tuổi nhất (còn sống)', elder ? yr - elder.birth.y + 1 + ' tuổi' : '')}${elder ? '<button class="link" data-act="slist" data-v="elder" style="align-self:flex-end">Xem các cụ cao tuổi →</button>' : ''}
-      ${fact(longest, 'Thọ nhất', longest ? Core.ageAm(longest) + ' tuổi' : '')}
+      ${fact(longest, 'Thọ nhất (đã mất)', longest ? Core.ageAm(longest) + ' tuổi' : '')}
       ${fact(young, 'Nhỏ tuổi nhất', young ? 'sinh ' + young.birth.y : '')}
-    </div>
-    <div class="stats" style="margin-top:10px">
-      <button class="stat" data-act="slist" data-v="gio"><b>${gioMonth}</b><span>Ngày giỗ tháng này (âm)</span></button>
-      <button class="stat" data-act="slist" data-v="bday"><b>${bday}</b><span>Sinh nhật tháng này</span></button>
-      <button class="stat" data-act="slist" data-v="photo"><b>${photos}</b><span>Người có ảnh</span></button>
-    </div>
-    <p class="small muted" style="margin:10px 0 0">Tuổi tính theo tuổi âm (năm mất − năm sinh + 1).</p></section>`;
+    </div></section>`;
 }
 
 /* ---------- Phả đồ ---------- */
@@ -700,7 +720,7 @@ function vCaidat() {
       <label>Thủy tổ (gốc của phả đồ)<select name="rootId">${personOptions(st.rootId || '', 'Tự động chọn')}</select></label>
       <label>Màu mặc định cho người mới mở<select name="defaultTheme">${THEMES.map(([k, n]) => `<option value="${k}" ${(st.defaultTheme || 'do') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="two"><label>Ghi “Cụ ông / Cụ bà” cho đời từ I đến<select name="titleGen">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(st.titleGen == null ? 3 : +st.titleGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không ghi'}</option>`).join('')}</select></label>
-      <label>Coi như đã mất: đời từ I đến<select name="deadGen">${[0, 1, 2, 3, 4].map((n) => `<option value="${n}" ${(st.deadGen == null ? 3 : +st.deadGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không áp dụng'}</option>`).join('')}</select></label></div>
+      <label>Người không có năm sinh, coi như đã mất: đời I đến<select name="deadGen">${[0, 1, 2, 3, 4].map((n) => `<option value="${n}" ${(st.deadGen == null ? 3 : +st.deadGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không áp dụng'}</option>`).join('')}</select></label></div>
       <label class="chk"><input type="checkbox" name="hideLiving" ${st.hideLiving ? 'checked' : ''}> Ẩn ngày sinh của người còn sống với người xem</label>
       <button class="btn">Lưu cài đặt</button></form></section>`;
   }
