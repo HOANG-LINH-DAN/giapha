@@ -78,6 +78,7 @@ function role(p) {
   const parts = [];
   if (g) parts.push('Đời ' + Core.roman(g));
   if (M.ngoai && M.ngoai[p.id]) { const v = P(M.ngoai[p.id].via); parts.push(M.ngoai[p.id].spouse ? (p.sex === 'F' ? 'Vợ' : 'Chồng') + ' cháu ngoại' : 'Ngoại tộc' + (v ? ' · nhánh bà ' + v.name.split(' ').pop() : '')); return parts.join(' · '); }
+  if (M.thongGia && M.thongGia[p.id]) { const v = P(M.thongGia[p.id].via); return 'Thông gia' + (v ? ' · nhà ' + dn(v) : ''); }
   if (M.root && p.id === M.root.id) parts.push('Thủy tổ');
   else if (!M.blood.has(p.id) && g) parts.push(M.root && (p.spouses || []).includes(M.root.id) ? (p.sex === 'F' ? 'Vợ thủy tổ' : 'Chồng thủy tổ') : p.sex === 'F' ? 'Con dâu' : 'Con rể');
   else if (M.branch[p.id]) { const sons = M.rootSons.filter((x) => x.sex !== 'F'); const i = sons.findIndex((x) => x.id === M.branch[p.id]); if (i >= 0 && g === 2) parts.push(i === 0 ? 'Chi trưởng' : 'Chi thứ ' + (i + 1)); else if (i >= 0) parts.push('Chi ' + (i + 1)); else if (g > 2 && M.byId[M.branch[p.id]]) parts.push('Nhánh bà ' + M.byId[M.branch[p.id]].name.split(' ').pop()); }
@@ -200,7 +201,7 @@ function province(p, mode) {
   return t;
 }
 function statPeople(kind, arg) {
-  const M = S.M, GROUP = ['noi', 'huyet', 'dau', 're', 'ngoai', 'none', 'inlaw', 'male', 'female', 'gen', 'chi'], L = GROUP.includes(kind) ? S.list : scopeList(), now = new Date(), yr = now.getFullYear();
+  const M = S.M, GROUP = ['noi', 'huyet', 'dau', 're', 'ngoai', 'none', 'tg', 'inlaw', 'male', 'female', 'gen', 'chi'], L = GROUP.includes(kind) ? S.list : scopeList(), now = new Date(), yr = now.getFullYear();
   const byGen = (a) => a.slice().sort((x, y) => (M.gen[x.id] || 99) - (M.gen[y.id] || 99) || ((x.birth && x.birth.y) || 9999) - ((y.birth && y.birth.y) || 9999));
   const tl = Core.solar2lunar(now.getDate(), now.getMonth() + 1, yr);
   switch (kind) {
@@ -221,7 +222,8 @@ function statPeople(kind, arg) {
     case 'huyet': return { t: 'Con cháu huyết thống (theo dòng con trai)', list: byGen(L.filter((p) => M.blood.has(p.id))), ex: (p) => 'Đời ' + Core.roman(M.gen[p.id]) };
     case 'dau': return { t: 'Con dâu', list: byGen(L.filter(isDau)), ex: (p) => { const h = (p.spouses || []).map(P).find((x) => x && M.blood.has(x.id)); return h ? 'vợ ông ' + h.name.split(' ').pop() : ''; } };
     case 're': return { t: 'Con rể', list: byGen(L.filter(isRe)), ex: (p) => { const w = (p.spouses || []).map(P).find((x) => x && M.blood.has(x.id)); return w ? 'chồng bà ' + w.name.split(' ').pop() : ''; } };
-    case 'none': return { t: 'Chưa xếp vào cây', list: L.filter((p) => !M.gen[p.id] && !M.ngoai[p.id]), ex: () => 'cần nối cha mẹ' };
+    case 'none': return { t: 'Chưa nối được với cây', list: L.filter((p) => !M.gen[p.id] && !M.ngoai[p.id] && !M.thongGia[p.id]), ex: () => 'không liên hệ' };
+    case 'tg': return { t: 'Thông gia (bên nhà con dâu, con rể)', list: L.filter((p) => M.thongGia[p.id]), ex: (p) => { const v = P(M.thongGia[p.id].via); return v ? 'nhà ' + dn(v) : ''; } };
     case 'photo': return { t: 'Người đã có ảnh', list: byGen(L.filter((p) => S.photos[p.id])) };
     case 'prov': { const nm = { o: 'Nơi ở', que: 'Quê quán', sinh: 'Nơi sinh' }[S.provMode]; return { t: arg ? nm + ': ' + arg : 'Chưa có thông tin ' + nm.toLowerCase(), list: byGen(L.filter((p) => province(p) === arg)), ex: (p) => (S.provMode === 'que' ? (queOf(p) || {}).text : S.provMode === 'sinh' ? p.place : p.addr) || '' }; }
     case 'elder': return { t: 'Người cao tuổi nhất còn sống', list: L.filter((p) => p.living && p.birth && p.birth.y).sort((a, b) => a.birth.y - b.birth.y).slice(0, 30), ex: (p) => (p.birth.approx ? '~' : '') + (yr - p.birth.y + 1) + ' tuổi' };
@@ -231,7 +233,7 @@ function statPeople(kind, arg) {
 }
 function statSheet(kind, arg) {
   const r = statPeople(kind, arg);
-  if (!['noi', 'huyet', 'dau', 're', 'ngoai', 'none', 'inlaw', 'male', 'female', 'gen', 'chi'].includes(kind) && S.statScope !== 'all') r.t += ' · ' + scopeName();
+  if (!['noi', 'huyet', 'dau', 're', 'ngoai', 'none', 'tg', 'inlaw', 'male', 'female', 'gen', 'chi'].includes(kind) && S.statScope !== 'all') r.t += ' · ' + scopeName();
   const bf = kind === 'prov' && !arg && S.me.admin && !S.sample ? { o: 'addr', que: 'queQuan', sinh: 'place' }[S.provMode] : kind === 'alive' && S.me.admin && !S.sample ? 'living' : '';
   openSheet(`<div class="det"><h2>${esc(r.t)}</h2><p class="muted small" style="margin:2px 0 8px">${r.list.length} người</p>${bf ? `<button class="btn" style="margin-bottom:8px" data-act="bkfrom" data-v="${bf}">Điền hàng loạt</button>` : ''}<div class="ppl">${r.list.map((p) => prow(p, r.ex && r.ex(p) ? `<span class="pill">${esc(r.ex(p))}</span>` : '')).join('') || '<p class="muted">Chưa có ai.</p>'}</div></div>`);
 }
@@ -239,7 +241,7 @@ function statSheet(kind, arg) {
 function statsHtml() {
   const M = S.M, ALL = S.list, L = scopeList(), now = new Date(), yr = now.getFullYear();
   const huyet = ALL.filter((p) => M.blood.has(p.id)), dau = ALL.filter(isDau), noi = huyet.concat(dau), dr = ALL.filter(isRe);
-  const ngoai = ALL.filter((p) => M.ngoai[p.id]), none = ALL.filter((p) => !M.gen[p.id] && !M.ngoai[p.id]);
+  const ngoai = ALL.filter((p) => M.ngoai[p.id]), tg = ALL.filter((p) => M.thongGia[p.id]), none = ALL.filter((p) => !M.gen[p.id] && !M.ngoai[p.id] && !M.thongGia[p.id]);
   const male = huyet.filter((p) => p.sex === 'M').length, fem = huyet.filter((p) => p.sex === 'F').length;
   const alive = L.filter((p) => p.living).length, dead = L.length - alive;
   const ages = L.filter((p) => !p.living).map(Core.ageAm).filter((a) => a && a > 0 && a < 120);
@@ -273,9 +275,10 @@ function statsHtml() {
       ${grp('noi', 'g-noi', noi.length, 'Nội tộc', `${huyet.length} con cháu (${male} nam, ${fem} nữ) + ${dau.length} con dâu`)}
       ${grp('re', 'g-dr', dr.length, 'Con rể', 'Chồng của con gái trong họ')}
       ${grp('ngoai', 'g-ng', ngoai.length, 'Ngoại tộc', 'Con cháu bên con gái')}
-      ${none.length ? grp('none', 'g-no', none.length, 'Chưa xếp vào cây', 'Cần nối với cha mẹ') : ''}
+      ${tg.length ? grp('tg', 'g-tg', tg.length, 'Thông gia', 'Họ hàng bên nhà con dâu, con rể') : ''}
+      ${none.length ? grp('none', 'g-no', none.length, 'Chưa nối được', 'Không liên hệ với ai trong cây') : ''}
     </div>
-    <div class="split" role="img" aria-label="Nội tộc ${noi.length}, con rể ${dr.length}, ngoại tộc ${ngoai.length}, chưa xếp ${none.length}"><i style="width:${pct(noi.length)}%;background:#7A1712"></i><i style="width:${pct(dr.length)}%;background:#D9A84B"></i><i style="width:${pct(ngoai.length)}%;background:#8B6FD6"></i><i style="width:${pct(none.length)}%;background:#CFC6B8"></i></div>
+    <div class="split" role="img" aria-label="Nội tộc ${noi.length}, con rể ${dr.length}, ngoại tộc ${ngoai.length}, thông gia ${tg.length}, chưa nối ${none.length}"><i style="width:${pct(noi.length)}%;background:#7A1712"></i><i style="width:${pct(dr.length)}%;background:#D9A84B"></i><i style="width:${pct(ngoai.length)}%;background:#8B6FD6"></i><i style="width:${pct(tg.length)}%;background:#6FA8A0"></i><i style="width:${pct(none.length)}%;background:#CFC6B8"></i></div>
     <p class="small muted" style="margin:6px 0 0">Nội tộc gồm con cháu theo dòng con trai và con dâu. Con gái thuộc nội tộc, nhưng chồng (con rể) và con của con gái thì không. Đời chỉ tính theo con trai.</p><div class="acts2" style="margin-top:8px"><button class="link" data-act="slist" data-v="huyet">${huyet.length} con cháu huyết thống</button> · <button class="link" data-act="slist" data-v="dau">${dau.length} con dâu</button></div></section>
   <div class="scope"><span class="small muted">Thống kê bên dưới tính cho</span><div class="seg" role="group" aria-label="Phạm vi thống kê">${SCOPES.map(([k, n]) => `<button data-act="scope" data-v="${k}" aria-pressed="${S.statScope === k}">${n}</button>`).join('')}</div></div>
   ${topCard('Người cao tuổi nhất còn sống', 'elder', elders, age, (p) => 'Sinh ' + (p.birth.approx ? 'khoảng ' : '') + p.birth.y + ' · ' + role(p), (p) => p.birth.approx)}
@@ -328,7 +331,7 @@ function vTree() {
       h += `<div><div class="genh">Đời thứ ${Core.roman(g)} <span class="muted small">· ${arr.length} người</span></div><section class="card" style="padding:4px 12px"><div class="ppl">${arr.map((p) => prow(p)).join('')}</div></section></div>`;
     }
     const none = S.list.filter((p) => !M.gen[p.id]);
-    if (none.length) h += `<div><div class="genh">Chưa xếp vào cây <span class="muted small">· ${none.length}</span></div><section class="card" style="padding:4px 12px"><div class="ppl">${none.map((p) => prow(p)).join('')}</div></section></div>`;
+    if (none.length) h += `<div><div class="genh">Ngoài cây (ngoại tộc, thông gia) <span class="muted small">· ${none.length}</span></div><section class="card" style="padding:4px 12px"><div class="ppl">${none.map((p) => prow(p)).join('')}</div></section></div>`;
   }
   return h + '</div>';
 }
@@ -871,7 +874,7 @@ function personSheet(id) {
       <button class="btn ghost" data-act="xh-with" data-id="${esc(p.id)}">${I.users} Xưng hô</button>
       <button class="btn ghost" data-act="chart-from" data-id="${esc(p.id)}">Sơ đồ quanh người này</button>
     </div>
-    ${S.me.admin && !S.sample ? `<div class="acts2" style="margin-top:10px"><button class="btn" data-act="edit" data-id="${esc(p.id)}">Sửa thông tin</button><button class="btn ghost" data-act="add-child" data-id="${esc(p.id)}">${I.plus} Thêm con</button><button class="btn ghost" data-act="add-spouse" data-id="${esc(p.id)}">${I.plus} Thêm ${p.sex === 'F' ? 'chồng' : 'vợ'}</button>${p.living ? `<button class="btn ghost" data-act="markdead" data-id="${esc(p.id)}">✝ Đánh dấu đã mất</button>` : ''}<button class="btn ghost" data-act="photo" data-id="${esc(p.id)}">${I.photo} ${S.photos[p.id] ? 'Đổi ảnh' : 'Thêm ảnh'}</button><button class="btn ghost" data-act="del" data-id="${esc(p.id)}">Xóa</button></div>`
+    ${S.me.admin && !S.sample ? `<div class="acts2" style="margin-top:10px"><button class="btn" data-act="edit" data-id="${esc(p.id)}">Sửa thông tin</button><button class="btn ghost" data-act="add-child" data-id="${esc(p.id)}">${I.plus} Thêm con</button><button class="btn ghost" data-act="add-spouse" data-id="${esc(p.id)}">${I.plus} Thêm ${p.sex === 'F' ? 'chồng' : 'vợ'}</button>${p.living ? `<button class="btn ghost" data-act="markdead" data-id="${esc(p.id)}">✝ Đánh dấu đã mất</button>` : ''}<button class="btn ghost" data-act="photo" data-id="${esc(p.id)}">${I.photo} ${S.photos[p.id] ? 'Đổi ảnh' : 'Thêm ảnh'}</button><button class="btn ghost" data-act="merge" data-id="${esc(p.id)}">Gộp người trùng</button><button class="btn ghost" data-act="del" data-id="${esc(p.id)}">Xóa</button></div>`
       : canSug ? `<div class="acts2" style="margin-top:10px"><button class="btn ok" data-act="confirm" data-id="${esc(p.id)}">${I.check} Thông tin đúng</button><button class="btn" data-act="suggest" data-id="${esc(p.id)}">Đề xuất sửa</button><button class="btn ghost" data-act="suggest-child" data-id="${esc(p.id)}">${I.plus} Bổ sung con</button></div>` : S.db && !S.sample && !S.me.signedIn ? `<div class="notice" style="margin-top:14px">Thông tin này đúng hay cần sửa? Đăng nhập để xác nhận hoặc đề xuất sửa.<div class="acts2" style="margin-top:10px"><button class="btn" data-act="login">Đăng nhập Google</button></div></div>` : ''}
   </div>`);
 }
@@ -1113,6 +1116,7 @@ addEventListener('hashchange', route);
 document.addEventListener('input', (e) => {
   if (e.target.id === 'bkVal') S.bk.val = e.target.value;
   if (e.target.id === 'lkq') { const q = e.target.value.trim(), box = $('#lks'); if (box) box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 7).map((p) => `<button type="button" class="prow" data-act="lkpick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px">Không thấy ai.</p>' : ''; }
+  if (e.target.id === 'mgq') { const q = e.target.value.trim(), box = $('#mgs'), keep = box.dataset.keep; box.innerHTML = q ? S.list.filter((p) => p.id !== keep && (Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q))).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 8).map((p) => `<button class="prow" data-act="mgpick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p), P(p.fatherId) ? 'con ' + P(p.fatherId).name : ''].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px">Không thấy ai.</p>' : ''; }
   if (e.target.id === 'q') { S.q = e.target.value; render(true); }
   if (e.target.id === 'xAq' || e.target.id === 'xBq') { const side = e.target.id[1]; S['xq' + side] = e.target.value; const box = $('#x' + side + 's'); if (box) box.innerHTML = suggHtml(side); }
 });
@@ -1220,6 +1224,31 @@ async function approve(uid, itemId) {
   }
   await setItemStatus(uid, itemId, 'ok'); toast('Đã chấp nhận');
 }
+function mergeSheet(id) {
+  const a = P(id);
+  openSheet(`<div class="det"><h2>Gộp người trùng</h2><p class="small muted" style="margin:4px 0 10px">Giữ lại <b>${esc(dn(a))}</b>. Chọn người bị nhập trùng: cha mẹ, vợ chồng, con, ảnh và các thông tin còn thiếu của người đó sẽ chuyển sang ${esc(a.name)}, rồi người trùng bị xóa.</p>
+    <label class="pick"><span class="pmeta">Người trùng</span><input id="mgq" type="search" autocomplete="off" placeholder="Gõ tên, ví dụ: Lịch"></label><div class="sugg" id="mgs" data-keep="${esc(id)}"></div></div>`);
+  setTimeout(() => { const n = $('#mgq'); n && n.focus(); }, 60);
+}
+async function mergePeople(keepId, dupId) {
+  const A = P(keepId), B = P(dupId); if (!A || !B || keepId === dupId) return;
+  const ok = await confirmBox('Gộp hai người?', `<p>Giữ <b>${esc(A.name)}</b>, gộp và xóa <b>${esc(B.name)}</b>.</p><p class="small muted">Có thể khôi phục trong Nhật ký chỉnh sửa.</p>`, 'Gộp', 'danger');
+  if (!ok) return;
+  const put = async (x) => { const d = clean(x); delete d._autoDead; await S.db.doc('people/' + d.id).set(d); };
+  const a = clean(A), b = clean(B); delete a._autoDead;
+  ['fatherId', 'motherId', 'birth', 'death', 'lunarDeath', 'tenHuy', 'tenTu', 'nick', 'place', 'addr', 'queQuan', 'job', 'burial', 'note', 'album', 'hocVan', 'lopHoc', 'truong', 'order', 'sex'].forEach((k) => { if ((a[k] == null || a[k] === '' || a[k] === 0) && b[k] != null && b[k] !== '') a[k] = b[k]; });
+  if (!b.living) a.living = a.living && b.living;
+  a.spouses = Array.from(new Set([...(a.spouses || []), ...(b.spouses || [])].filter((x) => x !== a.id && x !== b.id)));
+  a.marriage = Object.assign({}, b.marriage || {}, a.marriage || {});
+  await put(a);
+  await S.db.collection('log').add({ at: Date.now(), by: S.me.name || '', summary: 'Gộp ' + b.name + ' vào ' + a.name, pid: b.id, before: b, after: null });
+  for (const k of (S.M.kidsOf[b.id] || [])) { const c = clean(k); if (c.fatherId === b.id) c.fatherId = a.id; if (c.motherId === b.id) c.motherId = a.id; await put(c); }
+  for (const sid of (b.spouses || [])) { const q = P(sid); if (!q || sid === a.id) continue; const c = clean(q); c.spouses = Array.from(new Set((c.spouses || []).map((x) => (x === b.id ? a.id : x)))); if (c.marriage && c.marriage[b.id]) { c.marriage[a.id] = c.marriage[b.id]; delete c.marriage[b.id]; } await put(c); }
+  if (S.photos[b.id] && !S.photos[a.id]) await S.db.doc('photos/' + a.id).set({ data: S.photos[b.id] });
+  if (S.photos[b.id]) await S.db.doc('photos/' + b.id).delete();
+  await S.db.doc('people/' + b.id).delete();
+  toast('Đã gộp'); personSheet(a.id);
+}
 async function delPerson(id) {
   const p = P(id); if (!p) return;
   const ok = await confirmBox('Xóa ' + p.name + '?', '<p>Người này sẽ bị xóa khỏi gia phả. Các con vẫn giữ lại nhưng không còn nối với người này. Có thể khôi phục trong Nhật ký chỉnh sửa.</p>', 'Xóa', 'danger');
@@ -1272,6 +1301,8 @@ document.addEventListener('click', (e) => {
     lkpick: () => { const f = b.closest('form'); $('#lkWho').innerHTML = linkWhoHtml(id); const rel = f.elements.rel.value; $('#lkExtra').innerHTML = linkExtraHtml(rel, id); const q = P(id); if (rel === 'vochong' && q) f.elements.sex.value = q.sex === 'F' ? 'M' : 'F'; if (rel === 'con' || rel === 'anhem') { const t = {}; applyLinkToNew(t, { rel, of: id, other: (f.elements.linkOther || {}).value }); if (f.elements.fatherId) f.elements.fatherId.value = t.fatherId || ''; if (f.elements.motherId) f.elements.motherId.value = t.motherId || ''; } },
     lkclear: () => { $('#lkWho').innerHTML = linkWhoHtml(''); $('#lkExtra').innerHTML = ''; setTimeout(() => { const n = $('#lkq'); n && n.focus(); }, 30); },
     scope: () => { S.statScope = b.dataset.v; ls.set('gp-scope', S.statScope); render(); },
+    merge: () => mergeSheet(id),
+    mgpick: guard(() => mergePeople($('#mgs').dataset.keep, id)),
     slist: () => statSheet(b.dataset.v, b.dataset.a),
     cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },

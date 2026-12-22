@@ -411,9 +411,18 @@ const Core = (() => {
       while (nq.length) { const p = nq.shift(); (kidsOf[p.id] || []).forEach((k) => { if (!blood.has(k.id) && !ngoai[k.id]) { ngoai[k.id] = { via: ngoai[p.id].via, depth: ngoai[p.id].depth + 1 }; nq.push(k); } }); }
       list.forEach((p) => { if (!blood.has(p.id) && !ngoai[p.id]) { const s = (p.spouses || []).find((x) => blood.has(x)); if (s) { gen[p.id] = gen[s]; branch[p.id] = branch[s]; } else { const n = (p.spouses || []).find((x) => ngoai[x]); if (n) ngoai[p.id] = Object.assign({ spouse: true }, ngoai[n]); } } });
     }
+    // Thông gia: có liên hệ với cây (qua cha mẹ, con, vợ chồng) nhưng không thuộc nội tộc, dâu rể, ngoại tộc
+    const thongGia = {};
+    if (root) {
+      const inTree = (id) => blood.has(id) || gen[id] || ngoai[id];
+      const nb = (p) => [p.fatherId, p.motherId, ...(p.spouses || []), ...((kidsOf[p.id] || []).map((k) => k.id))].filter((x) => x && byId[x]);
+      const q = [];
+      list.forEach((p) => { if (!inTree(p.id)) return; nb(p).forEach((x) => { if (!inTree(x) && !thongGia[x]) { thongGia[x] = { via: p.id }; q.push(byId[x]); } }); });
+      while (q.length) { const p = q.shift(); nb(p).forEach((x) => { if (!inTree(x) && !thongGia[x]) { thongGia[x] = { via: thongGia[p.id].via }; q.push(byId[x]); } }); }
+    }
     const maxGen = Math.max(0, ...Object.values(gen));
     const rootSons = root ? sortKids(kidsOf[root.id] || []) : [];
-    return { byId, kidsOf, root, blood, gen, branch, ngoai, maxGen, rootSons, sortKids, treeKids: (p) => sortKids((kidsOf[p.id] || []).filter((k) => k.fatherId === p.id || !byId[k.fatherId] || !blood.has(k.fatherId))) };
+    return { byId, kidsOf, root, blood, gen, branch, ngoai, thongGia, maxGen, rootSons, sortKids, treeKids: (p) => sortKids((kidsOf[p.id] || []).filter((k) => k.fatherId === p.id || !byId[k.fatherId] || !blood.has(k.fatherId))) };
   }
   function ageAm(p) { return p.birth && p.birth.y && p.death && p.death.y ? p.death.y - p.birth.y + 1 : null; }
   function lunarOfDeath(p) {
