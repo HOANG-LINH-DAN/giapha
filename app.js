@@ -160,7 +160,7 @@ function dayText(n) { return n === 0 ? 'Hôm nay' : n === 1 ? 'Ngày mai' : 'Cò
 /* ---------- Khung trên cùng ---------- */
 function bar(t, back) { return `<header class="bar">${back ? `<button class="ib" data-act="go" data-v="${back}" aria-label="Quay lại">${I.back}</button>` : ''}<h1>${esc(t)}</h1></header>`; }
 function BXTH_OK(k) { return ['gioi', 'vien', 'xanhla', 'son', 'co', 'tim', 'hoang', 'dem', 'tuoi'].includes(k) ? k : 'gioi'; }
-Object.assign(S, { chartScope: ls.get('gp-cscope', 'all'), boxTheme: BXTH_OK(ls.get('gp-bxth', 'gioi')), qhB: ls.get('gp-qhb', null), qhPick: null });
+Object.assign(S, { chartScope: ls.get('gp-cscope', null), boxTheme: BXTH_OK(ls.get('gp-bxth', 'gioi')), qhB: ls.get('gp-qhb', null), qhPick: null });
 const FAM = Object.assign({ title: 'Gia Phả Họ Phạm Văn', seal: '范', han: '范族家譜', slug: 'ho-pham-van' }, (window.GP_CONFIG || {}).family || {});
 function familyTitle() { const t = (S.settings.title || '').trim(); return t && !(t === 'Gia Phả Họ Phạm Văn' && FAM.title !== t) ? t : FAM.title; }
 function titleParts() { const m = familyTitle().match(/^(.*?)\s+[-–·]\s+(.+)$/); return m ? [m[1], m[2]] : [familyTitle(), '']; }
@@ -173,7 +173,7 @@ function vHome() {
   let h = `<header class="hero ${hp.length ? 'has-ph' : ''}">${hp.length ? `<div class="hs" id="heroShow" aria-hidden="true">${hp.map((u, i) => `<img class="hs-i ${i ? '' : 'on'}" src="${u}" alt="">`).join('')}<div class="hs-sh"></div>${hp.length > 1 ? `<div class="hs-dots">${hp.map((u, i) => `<i class="hs-d ${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}<div class="hc"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">${esc(FAM.seal)}</span><span class="hello">${esc(PROVERB)}</span></div></div>
     <h1>${esc(titleParts()[0])}</h1>${titleParts()[1] ? `<div class="hsub">${esc(titleParts()[1])}</div>` : ''}${S.me.name ? `<div class="hi2">Xin chào, ${esc(S.me.name)}</div>` : ''}
     ${M.truongHo || M.truongHoName || M.truongNganh ? `<div class="hlead">${M.truongHo || M.truongHoName ? `<button data-act="${M.truongHo ? 'person' : 'go'}" data-id="${esc(M.truongHo ? M.truongHo.id : '')}" data-v="home"><span>Trưởng họ</span><b>${esc(M.truongHo ? dn(M.truongHo) : M.truongHoName)}</b></button>` : ''}${M.truongNganh ? `<button data-act="person" data-id="${esc(M.truongNganh.id)}"><span>Trưởng ngành</span><b>${esc(dn(M.truongNganh))}</b></button>` : ''}</div>` : ''}
-    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span><span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span><span class="chip"><b>${(M.chiHeads || []).length}</b> chi</span></div></div></header>
+    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span>${quiet() ? '' : `<span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span>`}<span class="chip"><b>${(M.chiHeads || []).length}</b> chi</span></div></div></header>
     <div class="wrap lift">
     <label class="search">${I.search}<input id="q" type="search" placeholder="Tìm người thân theo tên…" aria-label="Tìm thành viên" value="${esc(S.q)}" autocomplete="off"></label>`;
   if (S.q.trim()) {
@@ -318,15 +318,15 @@ function statsHtml() {
   const topCard = (title, kind, arr, ageFn, sub, approxFn) => arr.length ? `<section class="card"><div class="sec-h"><h2>${title}</h2><button class="link" data-act="slist" data-v="${kind}">Xem tất cả</button></div>
     <button class="elder" data-act="person" data-id="${esc(arr[0].id)}">${avatar(arr[0], 'lg')}<span style="flex:1;text-align:left"><span class="pmeta">${esc(role(arr[0]))}</span><br><b class="serif" style="font-size:1.15rem">${esc(dn(arr[0]))}</b><br><span class="pmeta">${esc(sub(arr[0]))}</span></span><span class="age"><b>${approxFn(arr[0]) ? '~' : ''}${ageFn(arr[0])}</b><small>tuổi</small></span></button>
     <div class="ppl" style="margin-top:6px">${arr.slice(1, 5).map((p, i) => `<button class="prow" data-act="person" data-id="${esc(p.id)}"><span class="rank">${i + 2}</span>${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc(sub(p))}</span></span><b class="serif">${approxFn(p) ? '~' : ''}${ageFn(p)} tuổi</b></button>`).join('')}</div></section>` : '';
-  return `<section class="card"><div class="sec-h"><h2>Nội tộc và ngoại tộc</h2><span class="muted small">${ALL.length} người</span></div>
+  return `<section class="card"><div class="sec-h"><h2>${quiet() ? 'Nội tộc' : 'Nội tộc và ngoại tộc'}</h2><span class="muted small">${quiet() ? noi.length + ' người' : ALL.length + ' người'}</span></div>
     <div class="grps">
       ${grp('noi', 'g-noi', noi.length, 'Nội tộc', `${huyet.length} con cháu (${male} nam, ${fem} nữ) + ${dau.length} con dâu`)}
       ${grp('re', 'g-dr', dr.length, 'Con rể', 'Chồng của con gái trong họ')}
-      ${grp('ngoai', 'g-ng', ngoai.length, 'Ngoại tộc', 'Con cháu bên con gái')}
-      ${tg.length ? grp('tg', 'g-tg', tg.length, 'Thông gia', 'Họ hàng bên nhà con dâu, con rể') : ''}
+      ${quiet() ? '' : grp('ngoai', 'g-ng', ngoai.length, 'Ngoại tộc', 'Con cháu bên con gái')}
+      ${tg.length && !quiet() ? grp('tg', 'g-tg', tg.length, 'Thông gia', 'Họ hàng bên nhà con dâu, con rể') : ''}
       ${none.length ? grp('none', 'g-no', none.length, 'Chưa nối được', 'Không liên hệ với ai trong cây') : ''}
     </div>
-    <div class="split" role="img" aria-label="Nội tộc ${noi.length}, con rể ${dr.length}, ngoại tộc ${ngoai.length}, thông gia ${tg.length}, chưa nối ${none.length}"><i style="width:${pct(noi.length)}%;background:#7A1712"></i><i style="width:${pct(dr.length)}%;background:#D9A84B"></i><i style="width:${pct(ngoai.length)}%;background:#8B6FD6"></i><i style="width:${pct(tg.length)}%;background:#6FA8A0"></i><i style="width:${pct(none.length)}%;background:#CFC6B8"></i></div>
+    <div class="split" ${quiet() ? 'hidden' : ''} role="img" aria-label="Nội tộc ${noi.length}, con rể ${dr.length}, ngoại tộc ${ngoai.length}, thông gia ${tg.length}, chưa nối ${none.length}"><i style="width:${pct(noi.length)}%;background:#7A1712"></i><i style="width:${pct(dr.length)}%;background:#D9A84B"></i><i style="width:${pct(ngoai.length)}%;background:#8B6FD6"></i><i style="width:${pct(tg.length)}%;background:#6FA8A0"></i><i style="width:${pct(none.length)}%;background:#CFC6B8"></i></div>
     <p class="small muted" style="margin:6px 0 0">Nội tộc gồm con cháu theo dòng con trai và con dâu. Con gái thuộc nội tộc, nhưng chồng (con rể) và con của con gái thì không. Đời chỉ tính theo con trai.</p><div class="acts2" style="margin-top:8px"><button class="link" data-act="slist" data-v="huyet">${huyet.length} con cháu huyết thống</button> · <button class="link" data-act="slist" data-v="dau">${dau.length} con dâu</button></div></section>
   <div class="scope"><span class="small muted">Thống kê bên dưới tính cho</span><div class="seg" role="group" aria-label="Phạm vi thống kê">${SCOPES.map(([k, n]) => `<button data-act="scope" data-v="${k}" aria-pressed="${S.statScope === k}">${n}</button>`).join('')}</div></div>
   ${topCard('Người cao tuổi nhất còn sống', 'elder', elders, age, (p) => 'Sinh ' + (p.birth.approx ? 'khoảng ' : '') + p.birth.y + ' · ' + role(p), (p) => p.birth.approx)}
@@ -540,7 +540,8 @@ function chartHtml() {
 }
 /* ---------- Phạm vi, kiểu thẻ ---------- */
 const CSCOPES = [['huyet', 'Huyết thống'], ['noi', 'Nội tộc'], ['all', 'Nội & ngoại tộc']];
-const curScope = () => S._scope || S.chartScope || 'all';
+const quiet = () => S.settings.ngoaiMode === 'quiet';
+const curScope = () => S._scope || S.chartScope || (quiet() ? 'noi' : 'all');
 const kidOK = (k) => curScope() === 'all' || S.M.blood.has(k.id);
 function spOK(p, sp) { const sc = curScope(); if (sc === 'huyet' || S.M.blood.has(sp.id)) return false; return sc === 'all' || !S.M.blood.has(p.id) || p.sex === 'M'; }
 function inScope(p, sc) { const M = S.M; if (M.blood.has(p.id)) return true; if (sc === 'huyet') return false; if (sc === 'noi') return isNoi(p); return !!(M.gen[p.id] || M.ngoai[p.id]); }
@@ -1031,7 +1032,102 @@ function vBangTin() {
   h += ps.map((p) => `<section class="card post ${p.pin ? 'pin' : ''}"><div class="post-h">${p.pin ? '<span class="pill gold">📌 Ghim</span>' : ''}<span class="small muted">${esc(new Date(p.at || 0).toLocaleDateString('vi-VN'))}${p.by ? ' · ' + esc(p.by) : ''}</span></div><h2>${esc(p.title)}</h2>${p.body ? `<p style="white-space:pre-line">${esc(p.body)}</p>` : ''}${canW() ? `<div class="acts2"><button class="link" data-act="post-edit" data-id="${esc(p.id)}">Sửa</button><button class="link" data-act="ct-del" data-id="${esc(p.id)}">Xoá</button></div>` : ''}</section>`).join('') || '<section class="card"><p class="muted">Chưa có tin nào. Đăng thông báo họp họ, tin hiếu hỉ, khen thưởng con cháu học giỏi…</p></section>';
   return h + '</div>';
 }
-function postForm(p = {}) { openSheet(`<form class="det form" data-form="post" data-id="${esc(p.id || '')}"><h2>${p.id ? 'Sửa tin' : 'Đăng tin'}</h2><label>Tiêu đề<input name="title" required value="${esc(p.title || '')}"></label><label>Nội dung<textarea name="body" rows="7">${esc(p.body || '')}</textarea></label><label class="chk"><input type="checkbox" name="pin" ${p.pin ? 'checked' : ''}> Ghim lên đầu và hiện ở trang chủ</label><button class="btn block">Lưu</button></form>`); }
+function postForm(p = {}, x = {}) { S.postX = x; openSheet(`<form class="det form" data-form="post" data-id="${esc(p.id || '')}"><h2>${p.id ? 'Sửa tin' : 'Đăng tin'}</h2><label>Tiêu đề<input name="title" required value="${esc(p.title || '')}"></label><label>Nội dung<textarea name="body" rows="7">${esc(p.body || '')}</textarea></label><label class="chk"><input type="checkbox" name="pin" ${p.pin ? 'checked' : ''}> Ghim lên đầu trang chủ</label>${x.ev && x.ev.date ? `<label class="chk"><input type="checkbox" name="addEv" checked> Thêm vào Sự kiện: ${esc(x.ev.title)} · ${esc(fmtISO(x.ev.date))}</label>` : ''}${x.mark ? `<label class="chk"><input type="checkbox" name="mark" checked> Ghi ${esc((P(x.mark.id) || {}).name || '')} là đã mất ngày ${x.mark.death.d}/${x.mark.death.m}/${x.mark.death.y}</label>` : ''}<button class="btn block">${p.id ? 'Lưu' : 'Đăng tin'}</button>${p.id ? '' : '<button type="button" class="link" data-act="post-new">← Chọn mẫu khác</button>'}</form>`); }
+
+/* ---------- Mẫu tin: đám hiếu, đám hỉ, đầy tháng, lễ tang, giỗ, lễ tiết, mừng thọ ---------- */
+const TPLS = [['hieu', 'Đám hiếu (cáo phó)'], ['hi', 'Đám hỉ (cưới)'], ['daythang', 'Đầy tháng, thôi nôi'], ['tang', 'Lễ 3, 7, 49, 100 ngày'], ['gio', 'Ngày giỗ'], ['le', 'Lễ tiết âm lịch'], ['tho', 'Mừng thọ']];
+const hon = (p) => { const d = dn(p); return TITLE_RE.test(d) ? d : (p.sex === 'F' ? 'Bà ' : 'Ông ') + p.name; };
+const lunarStr = (dt) => { const l = Core.solar2lunar(dt.getDate(), dt.getMonth() + 1, dt.getFullYear()); return `ngày ${l.d} tháng ${Core.thangTen(l.m)}${l.leap ? ' nhuận' : ''} năm ${Core.canChi(l.y)}`; };
+const dayStr = (dt) => `${WD[dt.getDay()]}, ngày ${fmtD(dt)} (tức ${lunarStr(dt)} âm lịch)`;
+const isoOf = (dt) => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+const parentsOf = (p) => { const f = P(p.fatherId), m = P(p.motherId); return [f && hon(f), m && hon(m)].filter(Boolean).join(' và '); };
+function nextLe(d, m) { const t0 = d0(new Date()), ly = Core.solar2lunar(t0.getDate(), t0.getMonth() + 1, t0.getFullYear()).y; for (const y of [ly, ly + 1]) { const s = Core.lunar2solar(d, m, y, 0); const dt = new Date(s[2], s[1] - 1, s[0]); if (dt >= t0) return dt; } return null; }
+function tplPicker() {
+  openSheet(`<div class="det"><h2>Chọn mẫu tin</h2><p class="small muted" style="margin-top:0">Chọn loại tin và người liên quan, app tự viết sẵn nội dung từ gia phả. Bạn xem lại, sửa nếu cần rồi đăng.</p><div class="menu">${TPLS.map(([k, n]) => `<button data-act="tpl" data-v="${k}"><span class="ic">${{ hieu: '🕯', hi: '💍', daythang: '🍼', tang: '🪷', gio: '🙏', le: '🏮', tho: '🎂' }[k]}</span><span class="tx"><b>${n}</b></span><span class="muted">${I.chev}</span></button>`).join('')}<button data-act="post-blank"><span class="ic">✎</span><span class="tx"><b>Tin tự viết</b></span><span class="muted">${I.chev}</span></button></div></div>`);
+}
+function tplForm(kind, pre = {}) {
+  const T = Object.fromEntries(TPLS), p = pre.pid && P(pre.pid);
+  const pick = `<label>${kind === 'hi' ? 'Cô dâu hoặc chú rể (trong gia phả)' : kind === 'daythang' ? 'Bé' : kind === 'hieu' || kind === 'tang' || kind === 'gio' ? 'Người đã khuất' : 'Người được mừng'}<input id="tpq" type="search" autocomplete="off" placeholder="Gõ tên để tìm" value="${esc(p ? p.name : '')}"></label><div class="sugg" id="tps"></div><input type="hidden" name="pid" value="${esc(p ? p.id : '')}">`;
+  const tm = (n, ph, v = '') => `<label>${n}<input name="${n === 'Giờ' ? 'time' : n}" value="${esc(v)}" placeholder="${esc(ph)}"></label>`;
+  let f = '';
+  if (kind === 'hieu') {
+    const dd = p && p.death && p.death.d ? isoOf(new Date(p.death.y, p.death.m - 1, p.death.d)) : todayISO();
+    f = pick + `<div class="two"><label>Ngày mất<input type="date" name="date" value="${dd}"></label><label>Giờ mất<input name="time" placeholder="ví dụ 14 giờ 30"></label></div>
+      <label>Lễ nhập quan<input name="nhapquan" placeholder="ví dụ 18 giờ ngày 26/12/2026"></label><label>Lễ viếng<input name="vieng" placeholder="từ 7 giờ ngày 27/12/2026"></label>
+      <label>Lễ truy điệu, đưa tang<input name="duatang" placeholder="6 giờ ngày 28/12/2026"></label><label>An táng tại<input name="burial" value="${esc(p ? p.burial || '' : '')}" placeholder="Nghĩa trang thôn…"></label>
+      <label>Tang lễ tổ chức tại<input name="place" value="${esc(p ? p.addr || '' : '')}" placeholder="Nhà riêng tại…"></label>
+      ${p && p.living ? '<label class="chk"><input type="checkbox" name="markDead" checked> Ghi người này là đã mất, với ngày mất ở trên</label>' : ''}`;
+  } else if (kind === 'hi') {
+    f = pick + `<label>Người kia (để trống nếu đã có vợ/chồng trong gia phả)<input name="partner" placeholder="Họ tên"></label><label>Bố mẹ người kia (nếu biết)<input name="partnerParents" placeholder="Ông … và bà …"></label>
+      <label>Loại lễ<select name="loai"><option>Lễ thành hôn</option><option>Lễ vu quy</option><option>Lễ tân hôn</option><option>Lễ ăn hỏi</option></select></label>
+      <div class="two"><label>Ngày<input type="date" name="date" value="${todayISO()}"></label><label>Giờ<input name="time" placeholder="10 giờ"></label></div><label>Tại<input name="place" placeholder="Tư gia, nhà hàng…"></label>`;
+  } else if (kind === 'daythang') {
+    let def = todayISO();
+    if (p && p.birth && p.birth.d && p.birth.m && p.birth.y) { const l = Core.solar2lunar(p.birth.d, p.birth.m, p.birth.y); const nm = l.m === 12 ? [1, l.y + 1] : [l.m + 1, l.y]; const s = Core.lunar2solar(Math.min(l.d, 29), nm[0], nm[1], 0); def = isoOf(new Date(s[2], s[1] - 1, s[0])); }
+    f = pick + `<label>Loại lễ<select name="loai"><option>Đầy tháng</option><option>Thôi nôi (đầy năm)</option><option>Đầy cữ</option></select></label><div class="two"><label>Ngày<input type="date" name="date" value="${def}"></label><label>Giờ<input name="time" placeholder="11 giờ"></label></div><label>Tại<input name="place" value="${esc(p ? (P(p.fatherId) || {}).addr || '' : '')}" placeholder="Tư gia"></label><p class="small muted" style="margin:0">Ngày đầy tháng tự tính theo âm lịch (tròn một tháng âm sau ngày sinh), sửa được.</p>`;
+  } else if (kind === 'tang') {
+    const ms = p ? tangMilestones(p) : [];
+    f = pick + (p ? (ms.length ? `<label>Lễ<select name="ms">${ms.map((m, i) => `<option value="${i}">${esc(m.title)} · ${fmtD(m.date)}</option>`).join('')}</select></label>` : '<p class="small" style="color:#A3261B">Người này chưa có ngày mất đầy đủ (ngày/tháng/năm) nên chưa tính được các lễ. Hãy sửa ngày mất trong hồ sơ.</p>') : '') + `<div class="two"><label>Giờ<input name="time" placeholder="8 giờ"></label><label>Tại<input name="place" value="${esc(p ? p.addr || '' : '')}" placeholder="Tư gia"></label></div>`;
+  } else if (kind === 'gio') {
+    const g = p && Core.nextGio(p);
+    f = pick + (p && !g ? '<p class="small" style="color:#A3261B">Người này chưa có ngày giỗ.</p>' : '') + `<div class="two"><label>Ngày<input type="date" name="date" value="${g ? isoOf(g.date) : todayISO()}"></label><label>Giờ<input name="time" placeholder="11 giờ"></label></div><label>Tại<input name="place" value="${esc(S.settings.diaChi || '')}" placeholder="Nhà thờ họ, tư gia"></label>`;
+  } else if (kind === 'le') {
+    const yr = new Date().getFullYear(), tmD = Core.thanhMinh(yr), tmDate = new Date(yr, 3, tmD.d) >= d0(new Date()) ? new Date(yr, 3, tmD.d) : new Date(yr + 1, 3, Core.thanhMinh(yr + 1).d);
+    const opts = [...GUIDES.LE.filter((x) => !/Mùng [23]/.test(x[3])).map((x) => [x[3], nextLe(x[0], x[1])]), ['Tết Thanh minh (tảo mộ)', tmDate], ...CT('event').map((e) => [e.title, nextOf(e)])].filter((x) => x[1]);
+    f = `<label>Dịp lễ<select name="le">${opts.map(([n, d], i) => `<option value="${esc(n)}|${isoOf(d)}" ${i === 0 ? 'selected' : ''}>${esc(n)} · ${fmtD(d)}</option>`).join('')}</select></label><div class="two"><label>Giờ<input name="time" placeholder="8 giờ"></label><label>Tại<input name="place" value="Nhà thờ họ" placeholder="Nhà thờ họ"></label></div><label>Đề nghị thêm (không bắt buộc)<input name="extra" placeholder="Mỗi chi cử đại diện, đóng góp…"></label>`;
+  } else if (kind === 'tho') {
+    f = pick + `<div class="two"><label>Tuổi mừng thọ<input name="age" inputmode="numeric" value="${p ? (p.birth && p.birth.y ? new Date().getFullYear() - p.birth.y + 1 : '') : ''}" placeholder="70, 80, 90"></label><label>Ngày<input type="date" name="date" value="${todayISO()}"></label></div><div class="two"><label>Giờ<input name="time" placeholder="10 giờ"></label><label>Tại<input name="place" placeholder="Tư gia"></label></div>`;
+  }
+  openSheet(`<form class="det form" data-form="tpl" data-kind="${kind}"><h2>${esc(T[kind])}</h2>${f}<button class="btn block">Viết nội dung</button><button type="button" class="link" data-act="post-new">← Chọn mẫu khác</button></form>`);
+}
+function tplBuild(kind, f) {
+  const fv = (n) => (f.elements[n] ? f.elements[n].value.trim() : ''), p = P(fv('pid'));
+  const needP = kind !== 'le'; if (needP && !p) return alertBox('Chưa chọn người', '<p>Hãy gõ tên rồi chọn người trong danh sách.</p>');
+  const iso = fv('date'), dt = isoD(iso), at = [fv('time'), dt ? dayStr(dt) : ''].filter(Boolean).join(', '), place = fv('place');
+  let title = '', body = '', ev = null, mark = null;
+  if (kind === 'hieu') {
+    const by = p.birth && p.birth.y ? (p.birth.approx ? 'sinh khoảng năm ' : 'sinh năm ') + p.birth.y + (p.birth.d ? ' (' + Core.canChi(Core.solar2lunar(p.birth.d, p.birth.m, p.birth.y).y) + ')' : '') : '';
+    const age = p.birth && p.birth.y && dt ? dt.getFullYear() - p.birth.y + 1 : null;
+    const sps = (p.spouses || []).map(P).filter(Boolean), kids = S.M.sortKids(S.M.kidsOf[p.id] || []);
+    const inl = kids.flatMap((k) => (k.spouses || []).map(P).filter(Boolean).map((s) => s.name));
+    title = 'Cáo phó: ' + hon(p);
+    body = `Gia đình chúng tôi vô cùng thương tiếc báo tin:\n\n${hon(p).toUpperCase()}\n${[by, p.queQuan || p.place ? 'quê quán ' + (p.queQuan || p.place) : ''].filter(Boolean).join(', ')}\n\nđã từ trần hồi ${at}${age ? ', hưởng thọ ' + age + ' tuổi' : ''}.\n\n${fv('nhapquan') ? 'Lễ nhập quan: ' + fv('nhapquan') + '\n' : ''}${fv('vieng') ? 'Lễ viếng: ' + fv('vieng') + '\n' : ''}${fv('duatang') ? 'Lễ truy điệu và đưa tang: ' + fv('duatang') + '\n' : ''}${fv('burial') ? 'An táng tại: ' + fv('burial') + '\n' : ''}${place ? 'Tang lễ tổ chức tại: ' + place + '\n' : ''}\nTang gia đồng kính báo:\n${sps.length ? (p.sex === 'F' ? 'Chồng: ' : 'Vợ: ') + sps.map((s) => s.name).join(', ') + '\n' : ''}${kids.length ? 'Các con: ' + kids.map((k) => k.name).join(', ') + '\n' : ''}${inl.length ? 'Dâu, rể: ' + inl.join(', ') + '\n' : ''}Cùng toàn thể con cháu, họ hàng nội ngoại.`;
+    const dm = fv('duatang').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (dm) ev = { title: 'Lễ đưa tang ' + hon(p), date: dm[3] + '-' + dm[2].padStart(2, '0') + '-' + dm[1].padStart(2, '0'), time: fv('duatang').replace(dm[0], '').replace(/ngày\s*$/, '').trim(), place: fv('burial') || place };
+    if (f.elements.markDead && f.elements.markDead.checked && dt) mark = { id: p.id, death: { d: dt.getDate(), m: dt.getMonth() + 1, y: dt.getFullYear() } };
+  } else if (kind === 'hi') {
+    const sp = (p.spouses || []).map(P).filter(Boolean).slice(-1)[0], other = fv('partner') || (sp ? sp.name : '…'), op = fv('partnerParents') || (sp ? parentsOf(sp) : '');
+    const [g, b] = p.sex === 'F' ? [other, p.name] : [p.name, other], gp = p.sex === 'F' ? op : parentsOf(p), bp = p.sex === 'F' ? parentsOf(p) : op;
+    title = `Báo hỷ: ${fv('loai')} ${g} & ${b}`;
+    body = `Trân trọng báo tin ${fv('loai').toLowerCase()} của:\n\nChú rể: ${g}${gp ? '\n(con ' + gp + ')' : ''}\nCô dâu: ${b}${bp ? '\n(con ' + bp + ')' : ''}\n\nHôn lễ được tổ chức vào ${at}${place ? '\ntại ' + place : ''}.\n\nRất hân hạnh được đón tiếp các cụ, các ông bà, cô bác và anh chị em trong họ.`;
+    ev = { title: fv('loai') + ' ' + g + ' & ' + b, date: iso, time: fv('time'), place };
+  } else if (kind === 'daythang') {
+    title = `Mừng ${fv('loai').toLowerCase()} cháu ${p.name}`;
+    body = `Gia đình ${parentsOf(p) || ''} xin báo tin vui: con chúng tôi là cháu ${p.name}${p.birth && p.birth.d ? ', sinh ngày ' + Core.fmtDate(p.birth) : ''}, đến nay tròn ${/Thôi nôi/.test(fv('loai')) ? 'một năm' : /cữ/.test(fv('loai')) ? 'ba tháng mười ngày' : 'một tháng'}.\n\nGia đình làm lễ ${fv('loai').toLowerCase()} vào ${at}${place ? ', tại ' + place : ''}.\n\nKính mời ông bà, cô bác, anh chị em đến chung vui.`;
+    ev = { title: fv('loai') + ' cháu ' + p.name, date: iso, time: fv('time'), place };
+  } else if (kind === 'tang') {
+    const m = tangMilestones(p)[+fv('ms') || 0]; if (!m) return alertBox('Chưa tính được', '<p>Người này chưa có ngày mất đầy đủ.</p>');
+    const at2 = [fv('time'), dayStr(m.date)].filter(Boolean).join(', ');
+    title = `${m.title}: ${hon(p)}`;
+    body = `Kính báo: gia đình tổ chức ${m.title.charAt(0).toLowerCase() + m.title.slice(1)} của ${hon(p)}${p.death ? ' (mất ngày ' + Core.fmtDate(p.death) + ')' : ''}.\n\nThời gian: ${at2}${place ? '\nĐịa điểm: ' + place : ''}\n\nKính mời các cụ, các ông bà, cô bác và anh chị em trong họ về dự, thắp hương tưởng nhớ.`;
+    ev = { title: m.title + ' ' + hon(p), date: isoOf(m.date), time: fv('time'), place };
+  } else if (kind === 'gio') {
+    const l = Core.lunarOfDeath(p);
+    title = `Giỗ ${hon(p)}${l ? ' (' + l.d + '/' + l.m + ' âm lịch)' : ''}`;
+    body = `Kính báo: ngày giỗ ${hon(p)} năm nay vào ${at}${place ? ', tại ' + place : ''}.\n\nKính mời các cụ, các ông bà, cô bác và anh chị em con cháu về dự, thắp hương tưởng nhớ.`;
+    ev = { title: 'Giỗ ' + hon(p), date: iso, time: fv('time'), place };
+  } else if (kind === 'le') {
+    const [nm, d2] = fv('le').split('|'), ldt = isoD(d2), at2 = [fv('time'), ldt ? dayStr(ldt) : ''].filter(Boolean).join(', ');
+    title = `Thông báo ${nm} năm ${Core.canChi(Core.solar2lunar(ldt.getDate(), ldt.getMonth() + 1, ldt.getFullYear()).y)}`;
+    body = `Kính gửi các chi, các gia đình trong họ,\n\nBan liên lạc dòng họ trân trọng thông báo tổ chức ${nm} vào ${at2}${place ? ', tại ' + place : ''}.\n${fv('extra') ? '\n' + fv('extra') + '\n' : ''}\nKính mời con cháu các chi thu xếp về dự đông đủ.`;
+    ev = { title: nm, date: d2, time: fv('time'), place };
+  } else if (kind === 'tho') {
+    const age = +fv('age') || '';
+    title = `Mừng thọ ${age} tuổi: ${hon(p)}`;
+    body = `Nhân dịp ${hon(p)} tròn ${age} tuổi${age >= 90 ? ' (thượng thọ)' : age >= 80 ? ' (đại thọ)' : age >= 70 ? ' (thượng thọ)' : ''}, con cháu tổ chức lễ mừng thọ vào ${at}${place ? ', tại ' + place : ''}.\n\nKính chúc ${hon(p)} sống lâu trăm tuổi, mạnh khỏe, vui vầy cùng con cháu.\nKính mời họ hàng đến chung vui.`;
+    ev = { title: 'Mừng thọ ' + hon(p), date: iso, time: fv('time'), place };
+  }
+  postForm({ title, body, pin: kind === 'hieu' || kind === 'hi' || kind === 'le' }, { ev, mark });
+}
 
 /* ---------- Tư liệu ---------- */
 function vTuLieu() {
@@ -1085,8 +1181,8 @@ function headsCard() {
 function homeExtras() {
   const tiles = [['go:phaky', I.book, 'Phả ký', 'Lịch sử dòng họ'], ['go:gio', I.event, 'Sự kiện', 'Giỗ, lễ, họp họ'], ['go:bangtin', I.news, 'Bảng tin', 'Thông báo, hiếu hỉ'], ['go:quy', I.coin, 'Quỹ họ', 'Thu chi, công đức'], ['go:tulieu', I.photo, 'Tư liệu', 'Ảnh, văn bản, video'], ['go:danhba', I.phone, 'Danh bạ', 'Điện thoại, địa chỉ']];
   let h = `<section class="tiles">${tiles.map(([a, ic, t, s]) => `<button class="tl2" data-act="${a}"><span class="ic">${ic}</span><b>${t}</b><small>${s}</small></button>`).join('')}</section>`;
-  const pin = CT('post').filter((p) => p.pin).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
-  if (pin) h += `<button class="card post pin" data-act="go" data-v="bangtin" style="text-align:left;width:100%;border:0"><span class="pill gold">📌 Thông báo</span><h2 style="margin:6px 0 4px">${esc(pin.title)}</h2>${pin.body ? `<p class="small" style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(pin.body)}</p>` : ''}</button>`;
+  const posts = CT('post').slice().sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.at || 0) - (a.at || 0)).slice(0, 3);
+  if (posts.length) h += `<section class="card"><div class="sec-h"><h2>Bảng tin</h2><button class="link" data-act="go" data-v="bangtin">Tất cả</button></div>${posts.map((p) => `<button class="post-row ${p.pin ? 'pin' : ''}" data-act="go" data-v="bangtin">${p.pin ? '<span class="pill gold">📌 Ghim</span> ' : ''}<span class="small muted">${esc(new Date(p.at || 0).toLocaleDateString('vi-VN'))}</span><b>${esc(p.title)}</b>${p.body ? `<span class="small pr-b">${esc(p.body)}</span>` : ''}</button>`).join('')}</section>`;
   const camp = CT('camp').filter((c) => c.status !== 'closed').sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0))[0];
   if (camp) h += campCard(camp);
   h += homeMedia();
@@ -1772,6 +1868,8 @@ function vCaidat() {
       <label>Thủy tổ (gốc của phả đồ)<select name="rootId">${personOptions(st.rootId || '', 'Tự động chọn')}</select></label>
       <label>Màu mặc định cho người mới mở<select name="defaultTheme">${THEMES.map(([k, n]) => `<option value="${k}" ${(st.defaultTheme || 'do') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="two"><label>Ghi “Cụ ông / Cụ bà” cho đời từ I đến<select name="titleGen">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(st.titleGen == null ? 3 : +st.titleGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không ghi'}</option>`).join('')}</select></label>
+      <label>Hiển thị ngoại tộc<select name="ngoaiMode"><option value="show" ${quiet() ? '' : 'selected'}>Hiện đầy đủ nội tộc và ngoại tộc</option><option value="quiet" ${quiet() ? 'selected' : ''}>Kín đáo: trang chủ, phả đồ, sách in mặc định chỉ nội tộc</option></select></label>
+      <p class="small muted" style="margin:-6px 0 4px">Ở chế độ Kín đáo, con cháu bên ngoại vẫn có trong gia phả, vẫn tra được trong “Họ hàng của tôi” và ô tìm kiếm để biết cách xưng hô; người xem muốn thì tự bấm “Nội & ngoại tộc” trên phả đồ.</p>
       <label>Trưởng họ (nếu có trong gia phả này)<select name="truongHo">${personOptions(st.truongHo || '', 'Không có trong gia phả này')}</select></label>
       <div class="two"><label>Hoặc ghi tên trưởng họ<input name="truongHoName" value="${esc(st.truongHoName || '')}" placeholder="Ví dụ: Ông Phạm Văn A"></label><label>Ghi chú<input name="truongHoNote" value="${esc(st.truongHoNote || '')}" placeholder="Ngành 1, thôn…, điện thoại"></label></div>
       <label>Trưởng ngành<select name="truongNganh">${personOptions(st.truongNganh || '', 'Tự động theo dòng trưởng' + (S.M.truongNganhAuto && S.M.truongNganh ? ' (' + S.M.truongNganh.name + ')' : ''))}</select></label>
@@ -2150,6 +2248,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'lkq') { const q = e.target.value.trim(), box = $('#lks'); if (box) box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 7).map((p) => `<button type="button" class="prow" data-act="lkpick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px">Không thấy ai.</p>' : ''; }
   if (e.target.id === 'mgq') { const q = e.target.value.trim(), box = $('#mgs'), keep = box.dataset.keep; box.innerHTML = q ? S.list.filter((p) => p.id !== keep && (Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q))).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 8).map((p) => `<button class="prow" data-act="mgpick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p), P(p.fatherId) ? 'con ' + P(p.fatherId).name : ''].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px">Không thấy ai.</p>' : ''; }
   if (e.target.id === 'rqq') { const q = e.target.value.trim(), box = $('#rqs'); box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q)).slice(0, 8).map((p) => `<button class="prow" data-act="rq-pick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') : ''; }
+  if (e.target.id === 'tpq') { const q = e.target.value.trim(), box = $('#tps'); if (box) box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 8).map((p) => `<button type="button" class="prow" data-act="tp-pick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') : ''; }
   if (e.target.id === 'qhq' || e.target.id === 'prq') { const q = e.target.value.trim(), box = $(e.target.id === 'qhq' ? '#qhs' : '#prs'), act = e.target.id === 'qhq' ? 'qh-pick' : 'pr-pick'; if (box) box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 8).map((p) => `<button type="button" class="prow" data-act="${act}" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') : ''; }
   if (e.target.classList && e.target.classList.contains('amt-in')) { const d = e.target.value.replace(/[^\d]/g, ''); e.target.value = d ? (+d).toLocaleString('vi-VN') : ''; }
   if (e.target.id === 'dbq') { S.dbq = e.target.value; render(true); const n = $('#dbq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
@@ -2198,13 +2297,14 @@ document.addEventListener('submit', (e) => {
   if (kind === 'plan') return guard(async () => { await addContent({ kind: 'plan', name: fv('name'), budget: money(fv('budget')), year: new Date().getFullYear() }); toast('Đã thêm hạng mục'); setTimeout(fundSet, 300); })();
   if (kind === 'event') return guard(async () => { const o = { kind: 'event', title: fv('title'), cal: rv('cal') || 'solar', date: fv('date'), yearly: fc('yearly'), ld: +fv('ld') || null, lm: +fv('lm') || null, time: fv('time'), place: fv('place'), note: fv('note') }; if (o.cal === 'lunar' && !(o.ld && o.lm)) return alertBox('Thiếu ngày âm', '<p>Hãy nhập ngày và tháng âm lịch.</p>'); if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã lưu sự kiện'); })();
   if (kind === 'phaky') return guard(async () => { const n = +fv('n'), secs = []; for (let i = 0; i < n; i++) { const t = fv('t' + i), b2 = f.elements['b' + i] ? f.elements['b' + i].value : ''; if (t) secs.push({ t, b: b2 }); } await setContent('history', { kind: 'history', sections: secs, at: Date.now(), by: S.me.name || '' }); closeSheet(); toast('Đã lưu phả ký'); })();
-  if (kind === 'post') return guard(async () => { const o = { kind: 'post', title: fv('title'), body: f.elements.body.value, pin: fc('pin') }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã đăng'); })();
+  if (kind === 'post') return guard(async () => { const o = { kind: 'post', title: fv('title'), body: f.elements.body.value, pin: fc('pin') }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); const x = S.postX || {}; if (fc('addEv') && x.ev) await addContent(Object.assign({ kind: 'event', cal: 'solar', yearly: false, note: '' }, x.ev)); if (fc('mark') && x.mark) { const q = P(x.mark.id); if (q) await savePerson(Object.assign({}, q, { living: false, death: x.mark.death }), 'Ghi đã mất: ' + q.name); } S.postX = null; closeSheet(); toast('Đã đăng'); })();
+  if (kind === 'tpl') return guard(async () => tplBuild(f.dataset.kind, f))();
   if (kind === 'doc') return guard(async () => { const o = { kind: 'doc', title: fv('title'), body: f.elements.body.value }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã lưu văn bản'); })();
   if (kind === 'link') return guard(async () => { if (!safeUrl(fv('url'))) return alertBox('Đường dẫn chưa đúng', '<p>Đường dẫn phải bắt đầu bằng https://</p>'); await addContent({ kind: 'link', title: fv('title'), url: fv('url'), home: fc('home') }); f.reset(); toast('Đã thêm'); })();
   if (kind === 'print') { const v = (n) => { const el = f.querySelector(`[name="${n}"]:checked`) || f.elements[n]; return el ? el.value : ''; }; return doPrint({ kind: v('kind'), style: v('style'), scope: v('scope'), paper: v('paper'), fit: v('fit'), who: S.printWho }); }
   if (kind === 'person') guard(submitPerson)(f);
   if (kind === 'settings') guard(async () => {
-    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value, chiGen: +f.elements.chiGen.value, truongHo: f.elements.truongHo.value || null, truongHoName: f.elements.truongHoName.value.trim(), truongHoNote: f.elements.truongHoNote.value.trim(), truongNganh: f.elements.truongNganh.value || null, truongChi: Object.fromEntries((S.M.chiHeads || []).map((h) => [h.no, (f.elements['truongChi' + h.no] || {}).value || null])) });
+    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value, chiGen: +f.elements.chiGen.value, ngoaiMode: f.elements.ngoaiMode.value, truongHo: f.elements.truongHo.value || null, truongHoName: f.elements.truongHoName.value.trim(), truongHoNote: f.elements.truongHoNote.value.trim(), truongNganh: f.elements.truongNganh.value || null, truongChi: Object.fromEntries((S.M.chiHeads || []).map((h) => [h.no, (f.elements['truongChi' + h.no] || {}).value || null])) });
     await S.db.doc('settings/main').set(st); toast('Đã lưu cài đặt');
   })();
   if (kind === 'gate') {
@@ -2419,7 +2519,10 @@ document.addEventListener('click', (e) => {
     'ev-view': () => evView(id),
     'ev-edit': () => evForm(CT('event').find((x) => x.id === id) || {}),
     'pk-edit': () => pkForm(),
-    'post-new': () => postForm(),
+    'post-new': () => tplPicker(),
+    'post-blank': () => postForm(),
+    tpl: () => tplForm(b.dataset.v),
+    'tp-pick': () => { const f = b.closest('form'); if (!f) return; tplForm(f.dataset.kind, { pid: id }); },
     'post-edit': () => postForm(CT('post').find((x) => x.id === id) || {}),
     'link-home': guard(async () => { const l = CT('link').find((x) => x.id === id); if (l) { await setContent(id, { home: !l.home }); toast(l.home ? 'Đã bỏ khỏi trang chủ' : 'Đã đưa lên trang chủ'); } }),
     'tl-tab': () => { S.tlTab = b.dataset.v; render(true); },
