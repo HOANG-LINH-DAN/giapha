@@ -384,7 +384,7 @@ const Core = (() => {
       [p.fatherId, p.motherId].forEach((par) => { if (par && byId[par]) (kidsOf[par] = kidsOf[par] || []).push(p); });
     });
     const birthKey = (p) => (p.order ? p.order : 50) * 1e4 + (p.birth && p.birth.y ? p.birth.y : 9999);
-    const sortKids = (a) => a.slice().sort((x, y) => (x.birth && y.birth && x.birth.y && y.birth.y ? x.birth.y - y.birth.y : 0) || (x.order || 99) - (y.order || 99));
+    const sortKids = (a) => a.slice().sort((x, y) => (x.order && y.order ? x.order - y.order : 0) || (x.birth && y.birth && x.birth.y && y.birth.y ? x.birth.y - y.birth.y : 0) || (x.order || 99) - (y.order || 99));
     // gốc: theo cài đặt, hoặc tổ tiên không cha mẹ có nhiều hậu duệ nhất
     const descCount = {};
     const count = (id, seen) => { if (seen.has(id)) return 0; seen.add(id); let n = 0; (kidsOf[id] || []).forEach((k) => (n += 1 + count(k.id, seen))); return n; };
