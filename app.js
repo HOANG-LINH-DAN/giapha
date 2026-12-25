@@ -1378,7 +1378,7 @@ function vMore() {
     ${item('go:caidat', I.gear, 'Cài đặt', 'Màu giao diện, chữ to' + (a ? ', thông tin dòng họ' : ''))}
   </div></section>`;
   if (a) h += `<section class="card" style="padding:4px 14px"><div class="menu">
-    ${item('import', I.up, 'Nhập file gia phả', 'File .ged hoặc .zip (kèm ảnh) từ MyFamilyTree')}
+    ${item('import', I.up, 'Nhập file gia phả', 'File Excel theo mẫu, hoặc .ged/.zip từ MyFamilyTree')}
     ${item('export', I.down, 'Sao lưu (xuất GEDCOM)', 'Tải toàn bộ gia phả về máy')}
     ${item('go:hangloat', I.check, 'Chỉnh hàng loạt', 'Điền nơi sinh, quê quán… cho nhiều người một lúc')}
     ${item('go:log', I.hist, 'Nhật ký chỉnh sửa', 'Ai sửa gì, khôi phục khi cần')}
@@ -1936,6 +1936,76 @@ async function doImport(file) {
     go('home');
   } catch (e) { d.classList.remove('on'); $('#dlgScrim').classList.remove('on'); guard(() => { throw e; })(); }
 }
+/* ---------- Nhập gia phả từ Excel ---------- */
+const XLSXLIB = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const XCOL = { 'ma': 'code', 'ho va ten': 'name', 'ho ten': 'name', 'gioi tinh': 'sex', 'ma cha': 'f', 'ma me': 'm', 'ma vo/chong': 'sp', 'ma vo chong': 'sp', 'con thu': 'order', 'ngay sinh': 'birth', 'noi sinh': 'place', 'que quan': 'que', 'da mat': 'dead', 'ngay mat': 'death', 'ngay gio': 'gio', 'noi an tang': 'burial', 'ten thuong goi': 'nick', 'ten huy': 'tenHuy', 'nghe nghiep': 'job', 'dia chi hien nay': 'addr', 'dia chi': 'addr', 'dien thoai': 'phone', 'ghi chu': 'note' };
+function importPicker() {
+  openSheet(`<div class="det"><h2>Nhập file gia phả</h2><div class="menu">
+    <button data-act="imp-xlsx"><span class="ic">${I.doc}</span><span class="tx"><b>Từ file Excel</b><span>File .xlsx điền theo mẫu, hoặc .csv</span></span><span class="muted">${I.chev}</span></button>
+    <button data-act="imp-ged"><span class="ic">${I.up}</span><span class="tx"><b>Từ MyFamilyTree, MacFamilyTree</b><span>File .ged hoặc .zip (kèm ảnh)</span></span><span class="muted">${I.chev}</span></button></div>
+    <a class="btn ghost block" href="mau-nhap-gia-pha.xlsx" download="mau-nhap-gia-pha.xlsx">${I.down} Tải file Excel mẫu</a>
+    <p class="note">File mẫu có 3 sheet: <b>Nhập liệu</b> (điền vào đây), <b>Ví dụ</b> (một gia đình 3 đời) và <b>Hướng dẫn</b>. Mỗi người một dòng, quan hệ cha, mẹ, vợ chồng ghi bằng Mã ở cột A.</p></div>`);
+}
+function xCell(v) { if (v == null) return ''; if (v instanceof Date) return v; return String(v).trim(); }
+function xDate(v) {
+  if (!v) return null;
+  if (v instanceof Date && !isNaN(v)) return { d: v.getDate(), m: v.getMonth() + 1, y: v.getFullYear() };
+  const s = String(v).trim(); if (/^\d{4}$/.test(s)) return { y: +s };
+  return Core.parseDateText(s) || null;
+}
+async function importXlsx(file) {
+  toast('Đang đọc file Excel…', 30000);
+  await loadScript(XLSXLIB);
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  const name = wb.SheetNames.find((n) => Core.fold(n) === 'nhap lieu') || wb.SheetNames.find((n) => !/vi du|huong dan/.test(Core.fold(n))) || wb.SheetNames[0];
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+  $('#toast').classList.remove('on');
+  const hi = rows.findIndex((r) => r.some((c) => /ho (va )?ten/.test(Core.fold(String(c)))));
+  if (hi < 0) return alertBox('Chưa đúng mẫu', '<p>Không thấy cột “Họ và tên”. Hãy dùng file Excel mẫu tải trong mục Nhập file gia phả.</p>');
+  const map = rows[hi].map((h) => XCOL[Core.fold(String(h)).replace(/\(.*?\)/g, '').replace(/[*:]/g, '').replace(/\s+/g, ' ').trim()] || null);
+  const recs = rows.slice(hi + 1).map((r, i) => { const o = { _row: hi + i + 2 }; map.forEach((k, j) => { if (k) o[k] = xCell(r[j]); }); return o; }).filter((o) => o.name && String(o.name).trim());
+  if (!recs.length) return alertBox('File trống', '<p>Sheet “' + esc(name) + '” chưa có người nào. Điền vào sheet “Nhập liệu” rồi lưu lại.</p>');
+  const warn = [], byCode = {}, people = [];
+  recs.forEach((o) => {
+    const code = String(o.code || '').trim() || '#' + o._row;
+    if (byCode[code]) warn.push(`Dòng ${o._row}: Mã “${code}” bị trùng, đã bỏ qua dòng này`);
+    else byCode[code] = o;
+  });
+  const exist = (t) => { const f = Core.fold(t); const m = S.sample ? [] : S.list.filter((p) => Core.fold(p.name) === f); return m.length === 1 ? m[0].id : null; };
+  Object.values(byCode).forEach((o) => { o.id = Core.uid(); });
+  const ref = (t, o, what) => { if (!t) return null; t = String(t).trim(); if (byCode[t]) return byCode[t].id; const e = exist(t); if (e) { o._ext = true; return e; } warn.push(`Dòng ${o._row}: không tìm thấy ${what} “${t}”`); return null; };
+  const extSp = {};
+  Object.values(byCode).forEach((o) => {
+    const dead = !!o.dead || !!o.death, death = xDate(o.death), g = String(o.gio || '').match(/(\d{1,2})\D+(\d{1,2})(?:\D+(\d{3,4}))?/);
+    const sps = String(o.sp || '').split(/[;,]/).map((x) => ref(x, o, 'vợ/chồng')).filter(Boolean);
+    const p = { id: o.id, name: String(o.name).trim(), sex: /^nu|^f/.test(Core.fold(String(o.sex || ''))) || (!o.sex && /\bthi\b/.test(Core.fold(String(o.name)))) ? 'F' : 'M', prefix: '', nick: o.nick || '', fatherId: ref(o.f, o, 'cha'), motherId: ref(o.m, o, 'mẹ'), spouses: sps, birth: xDate(o.birth), death: dead ? death : null, living: !dead, lunarDeath: dead && g && +g[1] <= 30 && +g[2] <= 12 ? Object.assign({ d: +g[1], m: +g[2] }, g[3] ? { y: +g[3] } : {}) : null, tenHuy: o.tenHuy || '', tenTu: '', burial: o.burial || '', place: o.place || '', queQuan: o.que || '', job: o.job || '', addr: o.addr || '', phone: o.phone || '', note: o.note || '', order: +o.order || 0 };
+    people.push(p);
+    sps.forEach((s) => { if (!people.some((x) => x.id === s) && !Object.values(byCode).some((x) => x.id === s)) (extSp[s] = extSp[s] || []).push(p.id); });
+  });
+  people.forEach((p) => p.spouses.forEach((s) => { const q = people.find((x) => x.id === s); if (q && !q.spouses.includes(p.id)) q.spouses.push(p.id); }));
+  const hasOld = !S.sample && S.list.length, usesExt = Object.values(byCode).some((o) => o._ext);
+  const body = `<p>Đọc được <b>${people.length}</b> người từ sheet “${esc(name)}”.</p>${warn.length ? `<p class="small" style="color:#A3261B">${warn.slice(0, 8).map(esc).join('<br>')}${warn.length > 8 ? '<br>… và ' + (warn.length - 8) + ' lỗi khác' : ''}</p>` : ''}${hasOld ? `<p class="small muted">Gia phả hiện có ${S.list.length} người. ${usesExt ? 'File có nối vào người đã có, nên chỉ thêm vào được.' : 'Chọn thêm vào hoặc thay toàn bộ.'}</p>` : ''}`;
+  const btns = [{ label: 'Hủy', cls: 'ghost', value: '' }];
+  if (hasOld) btns.push({ label: 'Thêm vào gia phả', value: 'add' });
+  if (!usesExt) btns.push({ label: hasOld ? 'Thay toàn bộ' : 'Nhập', cls: hasOld ? 'danger' : '', value: 'replace' });
+  const mode = await dialog('Nhập từ Excel', body, btns);
+  if (!mode) return;
+  if (mode === 'replace' && hasOld && !(await confirmBox('Thay toàn bộ gia phả', `<p>Xoá <b>${S.list.length}</b> người đang có và thay bằng <b>${people.length}</b> người trong file? Nên <b>Sao lưu</b> trước.</p>`, 'Thay toàn bộ', 'danger'))) return;
+  const old = mode === 'replace' ? (S.sample ? [] : S.list.slice()) : [];
+  const d = $('#dlg'), total = old.length + people.length + Object.keys(extSp).length; let done = 0;
+  d.innerHTML = `<h3>Đang nhập…</h3><div class="prog"><i id="ip"></i></div><p class="small muted" id="it">0/${total}</p>`; d.classList.add('on'); $('#dlgScrim').classList.add('on');
+  const tick = () => { done++; $('#ip').style.width = (done * 100 / total) + '%'; $('#it').textContent = done + '/' + total; };
+  try {
+    await pool(old, 6, async (p) => { await S.db.doc('people/' + p.id).delete(); tick(); });
+    await pool(people, 6, async (p) => { await S.db.doc('people/' + p.id).set(clean(p)); tick(); });
+    await pool(Object.keys(extSp), 4, async (id) => { const q = P(id); if (q) await S.db.doc('people/' + id).update({ spouses: [...new Set([...(q.spouses || []), ...extSp[id]])] }); tick(); });
+    if (mode === 'replace') await S.db.doc('settings/main').set(Object.assign({}, S.settings, { rootId: null }));
+    await writeLog((mode === 'replace' ? 'Thay gia phả bằng ' : 'Thêm ') + people.length + ' người từ file Excel ' + file.name, null, null, null);
+    d.classList.remove('on'); $('#dlgScrim').classList.remove('on');
+    toast('Đã nhập ' + people.length + ' người'); go('home');
+  } catch (e) { d.classList.remove('on'); $('#dlgScrim').classList.remove('on'); guard(() => { throw e; })(); }
+}
+
 async function pool(arr, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, arr.length) }, async () => { while (i < arr.length) { const x = arr[i++]; await fn(x); } })); }
 async function doExport() {
   toast('Đang chuẩn bị tệp…');
@@ -2003,6 +2073,7 @@ document.addEventListener('change', (e) => {
   if (t.id === 'xA') { S.xA = t.value; ls.set('gp-me', t.value); render(); }
   if (t.id === 'xB') { S.xB = t.value; render(); }
   if (t.id === 'optBig') { ls.set('gp-big', t.checked); applyTheme(); }
+  if (t.id === 'xlsxFile' && t.files[0]) { const f = t.files[0]; t.value = ''; guard(importXlsx)(f); }
   if (t.id === 'gedFile' && t.files[0]) { const f = t.files[0]; t.value = ''; guard(doImport)(f); }
 });
 document.addEventListener('submit', (e) => {
@@ -2279,7 +2350,9 @@ document.addEventListener('click', (e) => {
     approve: guard(() => approve(b.dataset.u, b.dataset.i)),
     reject: guard(async () => { await setItemStatus(b.dataset.u, b.dataset.i, 'no'); toast('Đã từ chối'); }),
     restore: guard(() => restore(id)),
-    import: () => { if (!S.db || !S.me.admin) return noticeSample(); $('#gedFile').click(); },
+    import: () => { if (!S.db || !S.me.admin) return noticeSample(); importPicker(); },
+    'imp-ged': () => { closeSheet(); $('#gedFile').click(); },
+    'imp-xlsx': () => { closeSheet(); $('#xlsxFile').click(); },
     'start-blank': () => personForm('add', null, { label: 'Người đầu tiên — thường là thủy tổ', rel: '' }),
     export: () => doExport(),
     pdf: () => doPdf(),
