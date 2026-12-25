@@ -1177,11 +1177,13 @@ function headsCard() {
 }
 function upcomingCard() {
   const now = new Date(), t0 = d0(now), dOf = (d) => Math.round((d0(d) - t0) / DAY);
-  const ev = lunarEvents(now, 61).filter((e) => e.kind === 'tang' ? true : dOf(e.date) > 30 ? false : (e.kind === 'gio' || e.kind === 'cuoi') ? true : dOf(e.date) <= 1);
-  const items = ev.map((e) => ({ d: e.date, e })).concat(upcomingEvents(30).map((x) => ({ d: x.d, su: x.e })));
-  items.sort((a, b) => a.d - b.d);
-  let show = items.slice(0, 3), note = '';
-  if (!show.length) { const g = gioList()[0]; if (g) { show = [{ d: g.g.date, e: { date: g.g.date, lunar: { d: g.g.lunar.d, m: g.g.lunar.m, y: g.g.lunarYear }, key: gioKind(g.p, g.g.lunarYear), title: 'Giỗ ' + dn(g.p), kind: 'gio', p: g.p } }]; note = 'Trong 30 ngày tới chưa có sự kiện. Gần nhất là:'; } }
+  const fam = (e) => e.kind === 'gio' || e.kind === 'tang' || e.kind === 'cuoi';
+  const all = lunarEvents(now, 400).filter((e) => fam(e) || dOf(e.date) <= 1).map((e) => ({ d: e.date, e })).concat(upcomingEvents(400).map((x) => ({ d: x.d, su: x.e })));
+  all.sort((a, b) => a.d - b.d);
+  const items = all.filter((x) => dOf(x.d) <= 30);
+  let show, note = '';
+  if (items.length) show = items.slice(0, 3);
+  else { show = all.filter((x) => x.su || fam(x.e)).slice(0, 2); if (show.length) note = 'Trong 30 ngày tới chưa có sự kiện. Gần nhất là:'; }
   if (!show.length) return '';
   S._evHome = show.filter((x) => x.e).map((x) => x.e);
   const rows = show.map((x) => {
