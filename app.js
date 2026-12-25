@@ -187,7 +187,11 @@ function vHome() {
   h += headsCard();
   h += homeExtras();
   { const now = new Date(), ev = lunarEvents(now, 2); S._evHome = ev;
-    if (ev.length) h += `<section class="card hl" style="padding:8px 12px">${ev.map((e, i) => evRow(e, i).replace('data-act="ev"', 'data-act="evh"')).join('')}</section>`; }
+    if (ev.length) h += `<section class="card hl" style="padding:8px 12px">${ev.map((e, i) => evRow(e, i).replace('data-act="ev"', 'data-act="evh"')).join('')}</section>`;
+    const t0 = d0(now), tang = [];
+    S.list.forEach((p) => { tangMilestones(p).forEach((e, i) => { const dd = Math.round((d0(e.date) - t0) / DAY); if (dd >= 0 && dd <= 120) tang.push({ p, e, i, dd }); }); });
+    tang.sort((a, b) => a.dd - b.dd);
+    if (tang.length) h += `<section class="card tangc"><div class="sec-h"><h2>Lễ sau tang sắp tới</h2></div>${tang.slice(0, 6).map(({ p, e, i, dd }) => { const l = Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()); return `<button class="evr k-tang" data-act="vktang" data-id="${esc(p.id)}" data-i="${i}"><span class="evd"><b>${e.date.getDate()}/${e.date.getMonth() + 1}</b><small>${dd === 0 ? 'hôm nay' : dd === 1 ? 'ngày mai' : 'còn ' + dd + ' ngày'}</small></span><span class="evt"><b>${esc(e.title)}</b><small>${esc(dn(p))} · ${l.d}/${l.m} âm lịch · xem văn khấn</small></span></button>`; }).join('')}</section>`; }
   if (next) {
     const l = next.g.lunar;
     h += `<button class="card gio" data-act="go" data-v="gio" style="border:0;text-align:left;width:100%;color:inherit"><span class="dbox"><b>${l.d}</b><span>${boxM(l.m)}</span></span>

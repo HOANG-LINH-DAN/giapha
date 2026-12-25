@@ -143,7 +143,8 @@ const Core = (() => {
     t = (t || '').trim(); if (!t) return null;
     const approx = /kho[aả]ng|~|abt|c\./i.test(t);
     const n = t.match(/\d+/g); if (!n) return null;
-    if (n.length >= 3) return { d: +n[0], m: +n[1], y: +n[2], approx };
+    if (n.length >= 3 && +n[0] > 31) return { d: +n[2], m: +n[1], y: +n[0], approx }; // 2026-12-20
+    if (n.length >= 3) return { d: +n[0], m: +n[1], y: +n[2] < 100 ? 2000 + +n[2] - (+n[2] > 40 ? 100 : 0) : +n[2], approx };
     if (n.length === 2) return { m: +n[0], y: +n[1], approx };
     return { y: +n[0], approx };
   }
