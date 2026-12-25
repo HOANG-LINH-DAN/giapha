@@ -1177,7 +1177,7 @@ function headsCard() {
 }
 function upcomingCard() {
   const now = new Date(), t0 = d0(now), dOf = (d) => Math.round((d0(d) - t0) / DAY);
-  const ev = lunarEvents(now, 31).filter((e) => (e.kind === 'gio' || e.kind === 'tang' || e.kind === 'cuoi') ? true : dOf(e.date) <= 1);
+  const ev = lunarEvents(now, 61).filter((e) => e.kind === 'tang' ? true : dOf(e.date) > 30 ? false : (e.kind === 'gio' || e.kind === 'cuoi') ? true : dOf(e.date) <= 1);
   const items = ev.map((e) => ({ d: e.date, e })).concat(upcomingEvents(30).map((x) => ({ d: x.d, su: x.e })));
   items.sort((a, b) => a.d - b.d);
   let show = items.slice(0, 3), note = '';
@@ -1438,7 +1438,7 @@ function tangMilestones(p) {
   else if (p.lunarDeath && p.lunarDeath.d && p.lunarDeath.m && p.lunarDeath.y) { const s0 = Core.lunar2solar(p.lunarDeath.d, p.lunarDeath.m, p.lunarDeath.y, p.lunarDeath.leap ? 1 : 0); if (s0 && s0.y) D = new Date(s0.y, s0.m - 1, s0.d); }
   if (!D) return [];
   const out = [[3, 'tang3', 'Lễ 3 ngày (mở cửa mả)'], [7, 'tuan7', 'Lễ 7 ngày (tuần đầu)'], [49, 'tuan49', 'Lễ 49 ngày (chung thất)'], [100, 'tuan100', 'Lễ 100 ngày (tốt khốc)']]
-    .map(([n, k, t]) => ({ date: new Date(D.getTime() + (n - 1) * DAY), key: k, title: t, kind: 'tang', p }));
+    .map(([n, k, t]) => ({ date: new Date(D.getFullYear(), D.getMonth(), D.getDate() + (S.settings.tangCount === 'excl' ? n : n - 1)), key: k, title: t, kind: 'tang', p }));
   const l = Core.lunarOfDeath(p);
   if (l && l.y) [[1, 'giodau'], [2, 'giohet']].forEach(([n, k]) => { const s0 = Core.gioInLunarYear(l.d, l.m, l.y + n); if (s0) out.push({ date: new Date(s0.y, s0.m - 1, s0.d), key: k, title: GIO_NAME[k], kind: 'tang', p }); });
   return out;
@@ -1884,6 +1884,8 @@ function vCaidat() {
       <label>Thủy tổ (gốc của phả đồ)<select name="rootId">${personOptions(st.rootId || '', 'Tự động chọn')}</select></label>
       <label>Màu mặc định cho người mới mở<select name="defaultTheme">${THEMES.map(([k, n]) => `<option value="${k}" ${(st.defaultTheme || 'do') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="two"><label>Ghi “Cụ ông / Cụ bà” cho đời từ I đến<select name="titleGen">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(st.titleGen == null ? 3 : +st.titleGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không ghi'}</option>`).join('')}</select></label>
+      <label>Cách tính ngày lễ 3, 7, 49, 100 ngày<select name="tangCount"><option value="incl" ${S.settings.tangCount !== 'excl' ? 'selected' : ''}>Tính cả ngày mất (ngày mất là ngày thứ 1)</option><option value="excl" ${S.settings.tangCount === 'excl' ? 'selected' : ''}>Không tính ngày mất (cộng đủ số ngày)</option></select></label>
+      <p class="small muted" style="margin:-6px 0 4px">Ví dụ mất ngày 18/12: cách thứ nhất lễ 7 ngày là 24/12, lễ 49 ngày là 4/2; cách thứ hai lễ 7 ngày là 25/12, lễ 49 ngày là 5/2. Mỗi địa phương một lệ, chọn theo lệ của họ.</p>
       <label>Chế độ xem mặc định khi mở app<select name="ngoaiMode"><option value="quiet" ${S.settings.ngoaiMode !== 'show' ? 'selected' : ''}>Nội tộc (con cháu dòng nội và con dâu)</option><option value="show" ${S.settings.ngoaiMode === 'show' ? 'selected' : ''}>Cả nội tộc và ngoại tộc</option></select></label>
       <p class="small muted" style="margin:-6px 0 4px">Ở chế độ Nội tộc: trang chủ, ngày giỗ, lễ sau tang, phả đồ và sách in chỉ tính nội tộc. Con cháu bên ngoại vẫn tra được trong “Họ hàng của tôi” và ô tìm kiếm. Mỗi người có thể tự bấm nút “Nội tộc / Cả ngoại tộc” ở đầu trang chủ.</p>
       <label>Trưởng họ (nếu có trong gia phả này)<select name="truongHo">${personOptions(st.truongHo || '', 'Không có trong gia phả này')}</select></label>
@@ -2321,7 +2323,7 @@ document.addEventListener('submit', (e) => {
   if (kind === 'print') { const v = (n) => { const el = f.querySelector(`[name="${n}"]:checked`) || f.elements[n]; return el ? el.value : ''; }; return doPrint({ kind: v('kind'), style: v('style'), scope: v('scope'), paper: v('paper'), fit: v('fit'), who: S.printWho }); }
   if (kind === 'person') guard(submitPerson)(f);
   if (kind === 'settings') guard(async () => {
-    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value, chiGen: +f.elements.chiGen.value, ngoaiMode: f.elements.ngoaiMode.value, truongHo: f.elements.truongHo.value || null, truongHoName: f.elements.truongHoName.value.trim(), truongHoNote: f.elements.truongHoNote.value.trim(), truongNganh: f.elements.truongNganh.value || null, truongChi: Object.fromEntries((S.M.chiHeads || []).map((h) => [h.no, (f.elements['truongChi' + h.no] || {}).value || null])) });
+    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value, chiGen: +f.elements.chiGen.value, ngoaiMode: f.elements.ngoaiMode.value, tangCount: f.elements.tangCount.value, truongHo: f.elements.truongHo.value || null, truongHoName: f.elements.truongHoName.value.trim(), truongHoNote: f.elements.truongHoNote.value.trim(), truongNganh: f.elements.truongNganh.value || null, truongChi: Object.fromEntries((S.M.chiHeads || []).map((h) => [h.no, (f.elements['truongChi' + h.no] || {}).value || null])) });
     await S.db.doc('settings/main').set(st); toast('Đã lưu cài đặt');
   })();
   if (kind === 'gate') {
