@@ -65,6 +65,7 @@ function heirOf(M, p, seen = new Set()) {
 }
 function computeHeads(M) {
   const st = S.settings, man = (id) => (id && M.byId[id] ? M.byId[id] : null);
+  M.truongHo = man(st.truongHo); M.truongHoName = (st.truongHoName || '').trim(); M.truongHoNote = (st.truongHoNote || '').trim();
   M.truongNganh = man(st.truongNganh) || heirOf(M, M.root); M.truongNganhAuto = !man(st.truongNganh);
   M.truongChi = {}; (M.chiHeads || []).forEach((h) => { const m = man((st.truongChi || {})[h.no]); M.truongChi[h.no] = { p: m || heirOf(M, h.head), auto: !m }; });
 }
@@ -113,6 +114,7 @@ function role(p) {
   if (M.root && p.id === M.root.id) parts.push('Thủy tổ');
   else if (!M.blood.has(p.id) && g) parts.push(M.root && (p.spouses || []).includes(M.root.id) ? (p.sex === 'F' ? 'Vợ thủy tổ' : 'Chồng thủy tổ') : p.sex === 'F' ? 'Con dâu' : 'Con rể');
   else if (M.chi && M.chi[p.id] != null) { const no = M.chi[p.id], h = M.chiHeads.find((x) => x.no === no); parts.push(h && h.head.id === p.id ? 'Tổ chi ' + no + (no === 1 ? ' (chi trưởng)' : '') : 'Chi ' + no); }
+  if (M.truongHo && M.truongHo.id === p.id) parts.unshift('Trưởng họ');
   if (M.truongNganh && M.truongNganh.id === p.id) parts.unshift('Trưởng ngành'); else { const tc = Object.entries(M.truongChi || {}).find(([, v]) => v.p && v.p.id === p.id); if (tc) parts.unshift('Trưởng chi ' + tc[0]); }
   return parts.join(' · ');
 }
@@ -1070,7 +1072,9 @@ function homeMedia() {
 function headsCard() {
   const M = S.M; if (!M.root || (!M.truongNganh && !(M.chiHeads || []).length)) return '';
   const row = (lbl, p, auto, sub) => p ? `<button class="prow" data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1;min-width:0"><span class="small muted">${esc(lbl)}${auto ? '' : ' · do họ chọn'}</span><br><span class="pname">${esc(dn(p))}</span>${sub ? `<br><span class="pmeta">${esc(sub)}</span>` : ''}</span><span class="muted">${I.chev}</span></button>` : `<div class="prow"><span class="small muted">${esc(lbl)}: chưa xác định</span></div>`;
-  return `<section class="card"><div class="sec-h"><h2>Trưởng ngành, trưởng chi</h2>${S.me.admin ? '<button class="link" data-act="go" data-v="caidat">Sửa</button>' : ''}</div>
+  const ho = M.truongHo ? row('Trưởng họ (cả họ Phạm Văn)', M.truongHo, false, M.truongHoNote) : M.truongHoName ? `<div class="prow"><span class="av sm" aria-hidden="true">${esc((M.truongHoName.split(' ').pop() || '?')[0])}</span><span style="flex:1;min-width:0"><span class="small muted">Trưởng họ (cả họ Phạm Văn)</span><br><span class="pname">${esc(M.truongHoName)}</span>${M.truongHoNote ? `<br><span class="pmeta">${esc(M.truongHoNote)}</span>` : ''}</span></div>` : (S.me.admin ? '<div class="prow"><span class="small muted">Trưởng họ: chưa ghi. Vào Cài đặt để ghi tên trưởng họ (thường ở ngành trưởng).</span></div>' : '');
+  return `<section class="card"><div class="sec-h"><h2>${ho ? 'Trưởng họ, trưởng ngành, trưởng chi' : 'Trưởng ngành, trưởng chi'}</h2>${S.me.admin ? '<button class="link" data-act="go" data-v="caidat">Sửa</button>' : ''}</div>
+    ${ho}
     ${row('Trưởng ngành', M.truongNganh, M.truongNganhAuto, years(M.truongNganh || {}) )}
     ${(M.chiHeads || []).map((h) => { const t = M.truongChi[h.no] || {}; return row('Trưởng ' + chiName(h.no).toLowerCase().replace('chi', 'chi'), t.p, t.auto, 'Tổ chi: ' + h.head.name); }).join('')}
     <p class="small muted" style="margin:8px 0 0">Tự tính theo lệ đích trưởng: người còn sống đứng đầu dòng con trai trưởng; dòng trưởng không còn con trai thì sang dòng thứ.</p></section>`;
@@ -1766,6 +1770,8 @@ function vCaidat() {
       <label>Thủy tổ (gốc của phả đồ)<select name="rootId">${personOptions(st.rootId || '', 'Tự động chọn')}</select></label>
       <label>Màu mặc định cho người mới mở<select name="defaultTheme">${THEMES.map(([k, n]) => `<option value="${k}" ${(st.defaultTheme || 'do') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="two"><label>Ghi “Cụ ông / Cụ bà” cho đời từ I đến<select name="titleGen">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(st.titleGen == null ? 3 : +st.titleGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không ghi'}</option>`).join('')}</select></label>
+      <label>Trưởng họ (nếu có trong gia phả này)<select name="truongHo">${personOptions(st.truongHo || '', 'Không có trong gia phả này')}</select></label>
+      <div class="two"><label>Hoặc ghi tên trưởng họ<input name="truongHoName" value="${esc(st.truongHoName || '')}" placeholder="Ví dụ: Ông Phạm Văn A"></label><label>Ghi chú<input name="truongHoNote" value="${esc(st.truongHoNote || '')}" placeholder="Ngành 1, thôn…, điện thoại"></label></div>
       <label>Trưởng ngành<select name="truongNganh">${personOptions(st.truongNganh || '', 'Tự động theo dòng trưởng' + (S.M.truongNganhAuto && S.M.truongNganh ? ' (' + S.M.truongNganh.name + ')' : ''))}</select></label>
       ${(S.M.chiHeads || []).map((h) => { const t = S.M.truongChi[h.no] || {}; return `<label>Trưởng ${esc(chiName(h.no).toLowerCase())}<select name="truongChi${h.no}">${personOptions((st.truongChi || {})[h.no] || '', 'Tự động' + (t.auto && t.p ? ' (' + t.p.name + ')' : ''))}</select></label>`; }).join('')}
       <label>Chia chi từ đời<select name="chiGen">${[2, 3, 4, 5].map((n) => `<option value="${n}" ${chiGen() === n ? 'selected' : ''}>Đời ${Core.roman(n)}${n === 2 ? ' (các con trai của cụ thủy tổ)' : ''}</option>`).join('')}</select></label>
@@ -2196,7 +2202,7 @@ document.addEventListener('submit', (e) => {
   if (kind === 'print') { const v = (n) => { const el = f.querySelector(`[name="${n}"]:checked`) || f.elements[n]; return el ? el.value : ''; }; return doPrint({ kind: v('kind'), style: v('style'), scope: v('scope'), paper: v('paper'), fit: v('fit'), who: S.printWho }); }
   if (kind === 'person') guard(submitPerson)(f);
   if (kind === 'settings') guard(async () => {
-    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value, chiGen: +f.elements.chiGen.value, truongNganh: f.elements.truongNganh.value || null, truongChi: Object.fromEntries((S.M.chiHeads || []).map((h) => [h.no, (f.elements['truongChi' + h.no] || {}).value || null])) });
+    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value, chiGen: +f.elements.chiGen.value, truongHo: f.elements.truongHo.value || null, truongHoName: f.elements.truongHoName.value.trim(), truongHoNote: f.elements.truongHoNote.value.trim(), truongNganh: f.elements.truongNganh.value || null, truongChi: Object.fromEntries((S.M.chiHeads || []).map((h) => [h.no, (f.elements['truongChi' + h.no] || {}).value || null])) });
     await S.db.doc('settings/main').set(st); toast('Đã lưu cài đặt');
   })();
   if (kind === 'gate') {
