@@ -597,7 +597,7 @@ function chartGeno(root, focusOn) {
   const D = DIMS.geno, L = chartLayout(root, D), g0 = S.M.gen[root.id] || 1, LB = 56, W = L.width + LB + 16, H = L.height + 32;
   let rows = ''; for (let d = L.minD; d <= L.maxD; d++) rows += `<div class="glb" style="top:${L.rowY(d) + 26}px">Đời ${g0 + d >= 1 ? Core.roman(g0 + d) : '–'}</div>`;
   const svg = `<svg class="cs" width="${W}" height="${H}" aria-hidden="true">${L.lines.map(([a, b, c, d]) => `<line class="g" x1="${a + LB}" y1="${b + 16}" x2="${c + LB}" y2="${d + 16}"/>`).join('')}</svg>`;
-  const node = (n) => { const p = n.p, { by, dy } = yrs(p), f = focusOn && p.id === root.id; return `<button class="gn ${p.sex === 'F' ? 'f' : 'm'} ${!p.living ? 'dead' : ''} ${f ? 'focus' : ''} ${S.M.ngoai[p.id] ? 'ng' : ''}" style="left:${n.x + LB}px;top:${n.y + 16}px" data-act="person" data-id="${esc(p.id)}"><span class="gs"></span><b>${esc(p.name.replace(/\s*\(chưa rõ tên\)/, '') || '?')}</b><small>${esc(by)}${dy ? '–' + esc(dy) : ''}</small></button>`; };
+  const node = (n) => { const p = n.p, { by, dy } = yrs(p), f = focusOn && p.id === root.id; return `<button class="gn ${p.sex === 'F' ? 'f' : 'm'} ${!p.living ? 'dead' : ''} ${f ? 'focus' : ''} ${S.M.ngoai[p.id] ? 'ng' : ''}" style="left:${n.x + LB}px;top:${n.y + 16}px" data-act="person" data-id="${esc(p.id)}"><span class="gsy"></span><b>${esc(p.name.replace(/\s*\(chưa rõ tên\)/, '') || '?')}</b><small>${esc(by)}${dy ? '–' + esc(dy) : ''}</small></button>`; };
   return { W, H, html: rows + svg + L.nodes.map(node).join(''), boxes: L.nodes.map((n) => [n.x + LB, n.y + 16, D.cw, D.ch]) };
 }
 function relPath(a, b) {
