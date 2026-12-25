@@ -27,7 +27,7 @@ const S = {
   settings: {}, sugg: {}, logs: [], names: {}, photos: {},
   me: { id: null, name: '', admin: false, canWrite: false, signedIn: false },
   db: null, user: null, dl: null,
-  statScope: ls.get('gp-scope', 'noi'), provMode: 'o', bk: { field: 'place', onlyEmpty: true, gen: '', chi: '', sex: '', scope: 'family', val: '', sel: null }, view: 'home', q: '', treeMode: 'chart', chartRoot: null, chartScale: 0, chartStyle: ls.get('gp-cstyle', 'card'), open: new Set(), xA: ls.get('gp-me', ''), xB: '',
+  statScope: ls.get('gp-scope', 'noi'), provMode: 'o', bk: { field: 'place', onlyEmpty: true, gen: '', chi: '', sex: '', scope: 'family', val: '', sel: null }, view: 'home', q: '', treeMode: 'chart', chartRoot: null, chartScale: 0, chartStyle: ls.get('gp-cstyle2', 'dongtoc'), open: new Set(), xA: ls.get('gp-me', ''), xB: '',
 };
 const THEMES = [
   ['do', 'Đỏ son – vàng kim', '#7A1712', '#D9A84B'], ['ngoc', 'Xanh ngọc bích', '#0F5E56', '#C9A24A'],
@@ -133,9 +133,10 @@ function familyTitle() { return S.settings.title || 'Gia Phả Họ Phạm Văn'
 function vHome() {
   const M = S.M, total = S.list.length, gl = gioList(), next = gl[0];
   const pend = S.me.admin ? pending().length : 0;
-  let h = `<header class="hero"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">范</span><span class="hello">${S.me.name ? 'Xin chào, ' + esc(S.me.name) : 'Uống nước nhớ nguồn'}</span></div></div>
-    <h1>${esc(familyTitle())}</h1>
-    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span><span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span><span class="chip"><b>${M.rootSons.filter((x) => x.sex !== 'F').length || M.rootSons.length}</b> chi</span></div></header>
+  const hp = hdrPhotos();
+  let h = `<header class="hero ${hp.length ? 'has-ph' : ''}">${hp.length ? `<div class="hs" id="heroShow" aria-hidden="true">${hp.map((u, i) => `<img class="hs-i ${i ? '' : 'on'}" src="${u}" alt="">`).join('')}<div class="hs-sh"></div>${hp.length > 1 ? `<div class="hs-dots">${hp.map((u, i) => `<i class="hs-d ${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}<div class="hc"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">范</span><span class="hello">${esc(PROVERB)}</span></div></div>
+    <h1>${esc(familyTitle())}</h1>${S.me.name ? `<div class="hi2">Xin chào, ${esc(S.me.name)}</div>` : ''}
+    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span><span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span><span class="chip"><b>${M.rootSons.filter((x) => x.sex !== 'F').length || M.rootSons.length}</b> chi</span></div></div></header>
     <div class="wrap lift">
     <label class="search">${I.search}<input id="q" type="search" placeholder="Tìm người thân theo tên…" aria-label="Tìm thành viên" value="${esc(S.q)}" autocomplete="off"></label>`;
   if (S.q.trim()) {
@@ -354,7 +355,7 @@ const DIMS = {
   box: { cw: 220, ch: 92, gx: 16, gy: 46, spg: 12 },
   geno: { cw: 76, ch: 88, gx: 10, gy: 44, spg: 12, spy: 0.25, sym: 40 },
 };
-const CSTYLES = [['card', 'Thẻ ảnh'], ['vuong', 'Cây hộp'], ['hour', 'Đồng hồ cát'], ['totien', 'Tổ tiên'], ['hd', 'Con cháu'], ['quat', 'Hình quạt'], ['geno', 'Genogram'], ['qh', 'Quan hệ với tôi'], ['dong', 'Dòng đời'], ['ngang', 'Ngang'], ['co', 'Cổ truyền']];
+const CSTYLES = [['dongtoc', 'Dòng tộc'], ['card', 'Thẻ ảnh'], ['vuong', 'Cây hộp'], ['hour', 'Đồng hồ cát'], ['totien', 'Tổ tiên'], ['hd', 'Con cháu'], ['quat', 'Hình quạt'], ['geno', 'Genogram'], ['qh', 'Quan hệ với tôi'], ['dong', 'Dòng đời'], ['ngang', 'Ngang'], ['co', 'Cổ truyền']];
 const SIL = (f) => `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="38" r="20" fill="${f ? '#F5C9B3' : '#BFD0F5'}"/><path d="M14 100c2-24 18-36 36-36s34 12 36 36z" fill="${f ? '#F5C9B3' : '#BFD0F5'}"/></svg>`;
 function chartLayout(root, D, bloodOnly, opt = {}) {
   const { cw: CW, ch: CH, gx: GX, gy: GY, spg: SPG } = D;
@@ -492,7 +493,7 @@ function chartHtml() {
   const th = C && C.theme ? S.boxTheme : '', bg = C && C.paper ? '' : th ? `background:${BXTH[th][1]}` : '';
   return `<div class="cstyles" role="group" aria-label="Kiểu sơ đồ">${CSTYLES.map(([k, n]) => `<button data-act="cstyle" data-v="${k}" aria-pressed="${st === k}">${n}</button>`).join('')}</div>
     ${SCOPED.includes(st) ? `<div class="cstyles sc2" role="group" aria-label="Phạm vi">${CSCOPES.map(([k, n]) => `<button data-act="cscope" data-v="${k}" aria-pressed="${curScope() === k}">${n}</button>`).join('')}</div>` : ''}
-    <div class="chart-tools"><button class="ib2" data-act="zoom" data-v="-1" aria-label="Thu nhỏ">−</button><button class="ib2" data-act="zoom" data-v="1" aria-label="Phóng to">+</button><button class="btn ghost" data-act="zoom" data-v="0">Vừa màn hình</button>${THEMED.includes(st) ? `<label class="thsel"><span class="small muted">Kiểu thẻ</span><select id="bxTheme">${Object.entries(BXTH).map(([k, v]) => `<option value="${k}" ${k === S.boxTheme ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>` : ''}<button class="btn ghost" data-act="chart-png">${I.down} Ảnh</button><button class="btn ghost" data-act="pdf">${I.print} In</button></div>
+    <div class="chart-tools"><button class="ib2" data-act="zoom" data-v="-1" aria-label="Thu nhỏ">−</button><button class="ib2" data-act="zoom" data-v="1" aria-label="Phóng to">+</button><button class="btn ghost" data-act="zoom" data-v="0">Vừa màn hình</button>${st === 'dongtoc' ? '<button class="btn ghost" data-act="fc-all" data-v="close">Thu gọn</button><button class="btn ghost" data-act="fc-all" data-v="open">Mở hết</button>' : ''}${THEMED.includes(st) ? `<label class="thsel"><span class="small muted">Kiểu thẻ</span><select id="bxTheme">${Object.entries(BXTH).map(([k, v]) => `<option value="${k}" ${k === S.boxTheme ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>` : ''}<button class="btn ghost" data-act="chart-png">${I.down} Ảnh</button><button class="btn ghost" data-act="pdf">${I.print} In</button></div>
     ${st === 'qh' ? qhPanel(C) : ''}
     ${focusOn && st !== 'qh' && st !== 'dong' ? `<div class="wrap"><div class="notice">Đang xem <b>${esc(dn(root))}</b>${st === 'quat' || st === 'hd' ? ' và con cháu' : st === 'totien' ? ' và tổ tiên' : ': tổ tiên phía trên, con cháu phía dưới'}. ${S.chartRoot ? '<button class="link" data-act="chart-all">Xem cả dòng họ</button>' : ''}</div></div>` : ''}
     ${C && C.note ? `<div class="wrap"><div class="notice">${esc(C.note)}</div></div>` : ''}
@@ -506,7 +507,7 @@ const kidOK = (k) => curScope() === 'all' || S.M.blood.has(k.id);
 function spOK(p, sp) { const sc = curScope(); if (sc === 'huyet' || S.M.blood.has(sp.id)) return false; return sc === 'all' || !S.M.blood.has(p.id) || p.sex === 'M'; }
 function inScope(p, sc) { const M = S.M; if (M.blood.has(p.id)) return true; if (sc === 'huyet') return false; if (sc === 'noi') return isNoi(p); return !!(M.gen[p.id] || M.ngoai[p.id]); }
 const BXTH = { gioi: ['Theo giới tính', '#ffffff'], vien: ['Viền đen (in trắng đen)', '#ffffff'], xanhla: ['Thanh xanh lá', '#EAF6EA'], son: ['Son son thếp vàng', '#F7EEDC'], co: ['Cờ đuôi nheo', '#1E1E1E'], tim: ['Thẻ tím', '#B78AD6'], hoang: ['Hoàng hôn', '#F8D2A8'], dem: ['Thẻ đêm', '#2A2838'], tuoi: ['Tươi sáng', '#E6EEF6'] };
-const SCOPED = ['card', 'vuong', 'hour', 'hd', 'quat', 'geno', 'dong', 'ngang', 'co'];
+const SCOPED = ['dongtoc', 'card', 'vuong', 'hour', 'hd', 'quat', 'geno', 'dong', 'ngang', 'co'];
 const THEMED = ['vuong', 'hour', 'totien', 'qh'];
 const styleName = (k) => (CSTYLES.find((x) => x[0] === k) || [k, k])[1];
 const cscopeName = (k) => (CSCOPES.find((x) => x[0] === k) || [k, k])[1];
@@ -663,6 +664,7 @@ function buildChart(st) {
   else if (st === 'totien') C = chartTotien(root);
   else if (st === 'hd') C = chartHd(root);
   else if (st === 'geno') C = chartGeno(root, focusOn);
+  else if (st === 'dongtoc') C = chartDongToc(root, focusOn);
   else C = chartCard(root, focusOn);
   if (C) { C.root = root; C.focusOn = focusOn; C.boxes = C.boxes || []; }
   return C;
@@ -672,6 +674,68 @@ function qhPanel(C) {
   return `<div class="wrap"><div class="qhbox"><div class="qhr"><span class="small muted">Bạn là</span> <b>${me ? esc(dn(me)) : 'chưa chọn'}</b> <button class="link" data-act="qh-set" data-v="a">${me ? 'Đổi' : 'Chọn'}</button></div><div class="qhr"><span class="small muted">Người cần xem</span> <b>${tg ? esc(dn(tg)) : 'chưa chọn'}</b> <button class="link" data-act="qh-set" data-v="b">${tg ? 'Đổi' : 'Chọn'}</button></div>
     ${S.qhPick ? `<label class="pick"><input id="qhq" type="search" placeholder="Gõ tên để tìm" autocomplete="off"></label><div class="sugg" id="qhs"></div>` : ''}
     ${C && C.call ? `<p style="margin:10px 0 0">Bạn gọi <b>${esc(dn(tg))}</b> là <span class="callb">${esc(C.call)}</span></p>` : me && tg && !C ? '<p class="small muted" style="margin:8px 0 0">Chưa tìm thấy đường nối giữa hai người.</p>' : ''}</div></div>`;
+}
+
+/* ---------- Gia phả dòng tộc: thẻ gia đình, thu gọn từng nhánh ---------- */
+function chartDongToc(root, focusOn) {
+  const M = S.M, CW = 232, GX = 18, GY = 58, HDR = 28, ROWH = 46, TOGH = 24, BAN = focusOn ? 20 : 120;
+  if (!S.fcColl) { S.fcColl = new Set(); const g0r = M.gen[root.id] || 1; S.list.forEach((p) => { const g = M.gen[p.id]; if (g && g >= g0r + 2 && (M.kidsOf[p.id] || []).length) S.fcColl.add(p.id); }); }
+  const coll = S.fcColl;
+  const seen = new Set([root.id]);
+  const sps = (p) => (p.spouses || []).map(P).filter((x) => x && spOK(p, x));
+  const kidsOf = (p) => { const ks = M.treeKids(p).filter((k) => kidOK(k) && !seen.has(k.id)); ks.forEach((k) => seen.add(k.id)); return ks; };
+  const T = (p, d) => { const all = kidsOf(p); const n = { p, d, sp: sps(p), nk: all.length, kids: [] }; n.h = HDR + ROWH * (1 + n.sp.length); if (!coll.has(p.id)) n.kids = all.map((k) => T(k, d + 1)); return n; };
+  const tree = T(root, 0);
+  const rowH = []; const walkH = (n) => { rowH[n.d] = Math.max(rowH[n.d] || 0, n.h); n.kids.forEach(walkH); }; walkH(tree);
+  const rowY = [BAN]; for (let d = 1; d < rowH.length; d++) rowY[d] = rowY[d - 1] + rowH[d - 1] + GY;
+  const meas = (n) => (n.w = Math.max(CW, n.kids.reduce((a, k) => a + meas(k), 0) + GX * Math.max(0, n.kids.length - 1)));
+  meas(tree);
+  const cards = [], lines = [], togs = [];
+  const place = (n, x) => {
+    const cx = x + n.w / 2, left = cx - CW / 2, top = rowY[n.d];
+    cards.push({ n, x: left, y: top });
+    if (n.nk) togs.push({ id: n.p.id, x: cx, y: top + n.h, open: !!n.kids.length, nk: n.nk });
+    if (n.kids.length) {
+      const kw = n.kids.reduce((a, k) => a + k.w, 0) + GX * (n.kids.length - 1);
+      let kx = x + (n.w - kw) / 2; const ym = rowY[n.d] + rowH[n.d] + GY / 2 + 4, ctr = [];
+      n.kids.forEach((k) => { ctr.push(place(k, kx)); kx += k.w + GX; });
+      lines.push([cx, top + n.h + TOGH / 2, cx, ym], [Math.min(cx, ...ctr), ym, Math.max(cx, ...ctr), ym]);
+      ctr.forEach((c, i) => lines.push([c, ym, c, rowY[n.d + 1]]));
+    }
+    return cx;
+  };
+  place(tree, 12);
+  const W = Math.max(...cards.map((c) => c.x + CW)) + 12, H = Math.max(...cards.map((c) => c.y + c.n.h)) + TOGH + 16;
+  const rootX = cards[0].x + CW / 2;
+  const g0 = M.gen[root.id] || 1;
+  const ord = (p) => { const par = P(p.fatherId) || P(p.motherId); if (!par) return ''; const sib = M.sortKids(M.kidsOf[par.id] || []); const i = sib.findIndex((x) => x.id === p.id); return i >= 0 ? ' • Thứ ' + (i + 1) : ''; };
+  const row = (p, main) => { const l = !p.living ? Core.lunarOfDeath(p) : null, yr = years(p); return `<button class="fcr ${main ? '' : 'sp'} ${p.sex === 'F' ? 'f' : 'm'}" data-act="person" data-id="${esc(p.id)}"><span class="fcn"><b>${esc(dn(p))}</b><small>${esc(yr || (main ? '' : p.sex === 'F' ? 'Vợ' : 'Chồng'))}</small></span>${l ? `<span class="fcg">Giỗ ${l.d}/${l.m}</span>` : ''}</button>`; };
+  const html = (focusOn ? '' : `<div class="fban" style="left:${rootX}px"><div class="fban-in"><span class="fban-o" aria-hidden="true"></span><b>GIA PHẢ DÒNG TỘC</b><span class="fban-o r" aria-hidden="true"></span></div><small>${esc(familyTitle())}</small></div>`)
+    + `<svg class="cs fcl" width="${W}" height="${H}" aria-hidden="true">${lines.map(([a, b, c, d]) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`).join('')}</svg>`
+    + cards.map(({ n, x, y }) => { const p = n.p, g = M.gen[p.id], ng = M.ngoai[p.id]; return `<div class="fc ${n.d === 0 ? 'root' : ''} ${ng ? 'ng' : ''} ${focusOn && n.d === 0 ? 'focus' : ''}" style="left:${x}px;top:${y}px;width:${CW}px;height:${n.h}px"><div class="fch">${g ? 'Đời ' + g + (n.d === 0 && g === 1 ? ' • Thủy tổ' : ord(p)) : 'Ngoại tộc' + ord(p)}</div>${row(p, true)}${n.sp.map((s) => row(s, false)).join('')}</div>`; }).join('')
+    + togs.map((t) => `<button class="fct" style="left:${t.x - 26}px;top:${t.y - 2}px" data-act="fc-tog" data-id="${esc(t.id)}" aria-label="${t.open ? 'Thu gọn' : 'Mở'} ${t.nk} người con">${t.open ? '−' : '+'}${t.nk}</button>`).join('');
+  return { W, H, html, boxes: cards.map((c) => [c.x, c.y, CW, c.n.h + TOGH]), dt: true };
+}
+const PROVERBS = ['Uống nước nhớ nguồn', 'Cây có cội, nước có nguồn', 'Con người có tổ có tông, như cây có cội như sông có nguồn', 'Công cha như núi Thái Sơn, nghĩa mẹ như nước trong nguồn chảy ra', 'Một lòng thờ mẹ kính cha, cho tròn chữ hiếu mới là đạo con', 'Anh em như thể tay chân', 'Chim có tổ, người có tông', 'Ăn quả nhớ kẻ trồng cây', 'Một giọt máu đào hơn ao nước lã', 'Máu chảy ruột mềm', 'Lá lành đùm lá rách', 'Con hơn cha là nhà có phúc', 'Đi hỏi già, về nhà hỏi trẻ', 'Kính già, già để tuổi cho', 'Gà cùng một mẹ chớ hoài đá nhau', 'Một cây làm chẳng nên non, ba cây chụm lại nên hòn núi cao', 'Tiên học lễ, hậu học văn', 'Ở hiền gặp lành', 'Chị ngã em nâng', 'Môi hở răng lạnh', 'Giàu vì bạn, sang vì vợ', 'Thuận vợ thuận chồng, tát biển Đông cũng cạn', 'Cha mẹ sinh con, trời sinh tính', 'Tre già măng mọc', 'Ơn cha nặng lắm ai ơi, nghĩa mẹ bằng trời chín tháng cưu mang', 'Bầu ơi thương lấy bí cùng, tuy rằng khác giống nhưng chung một giàn', 'Nhiễu điều phủ lấy giá gương, người trong một nước phải thương nhau cùng', 'Người ta có cố có ông, như cây có cội như sông có nguồn', 'Muốn sang thì bắc cầu kiều, muốn con hay chữ thì yêu lấy thầy'];
+const PROVERB = PROVERBS[Math.floor(Math.random() * PROVERBS.length)];
+const HDRK = ['hdr-1', 'hdr-2', 'hdr-3', 'hdr-4'];
+const hdrPhotos = () => HDRK.map((k) => S.photos[k]).filter((x) => x && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x));
+async function resizeWide(blob, maxW = 1280) {
+  let img;
+  try { img = await createImageBitmap(blob); }
+  catch (e) { img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); }); }
+  const k = Math.min(1, maxW / img.width), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  let q = 0.75, d = c.toDataURL('image/jpeg', q); while (d.length > 900000 && q > 0.35) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+  return d;
+}
+let heroTimer = null;
+function startHero() {
+  clearInterval(heroTimer);
+  const el = $('#heroShow'); if (!el) return;
+  const imgs = [...el.querySelectorAll('.hs-i')], dots = [...el.querySelectorAll('.hs-d')]; if (imgs.length < 2) return;
+  let i = imgs.findIndex((x) => x.classList.contains('on')); if (i < 0) i = 0;
+  heroTimer = setInterval(() => { if (!document.body.contains(el)) return clearInterval(heroTimer); imgs[i].classList.remove('on'); dots[i] && dots[i].classList.remove('on'); i = (i + 1) % imgs.length; imgs[i].classList.add('on'); dots[i] && dots[i].classList.add('on'); }, 4500);
 }
 
 /* ---------- In ---------- */
@@ -854,10 +918,11 @@ function applyZoom(sc, keep) {
 }
 function setupChart() {
   const wr = $('#chartWrap'); if (!wr) return;
-  const first = !S.chartScale; applyZoom(S.chartScale || ({ quat: 0, ngang: 0.8, co: 0.8, hd: 0.9, geno: 0.9, totien: 0.7, qh: 0.8, dong: 0.8, vuong: 0.6, hour: 0.6 }[S.chartStyle] ?? 0.6));
+  const first = !S.chartScale; applyZoom(S.chartScale || ({ dongtoc: 0.8, quat: 0, ngang: 0.8, co: 0.8, hd: 0.9, geno: 0.9, totien: 0.7, qh: 0.8, dong: 0.8, vuong: 0.6, hour: 0.6 }[S.chartStyle] ?? 0.6));
   if (first || !wr.dataset.ready) {
-    const st = S.chartStyle, r = $('#chart .focus') || $('#chart .cn, #chart .hn, #chart .co-n, #chart .bx, #chart .dn, #chart .gn, #chart .tl');
-    if (st === 'quat') { wr.scrollLeft = Math.max(0, (+$('#chart').dataset.w * S.chartScale - wr.clientWidth) / 2); wr.scrollTop = Math.max(0, (+$('#chart').dataset.h * S.chartScale - wr.clientHeight) / 2); }
+    const st = S.chartStyle, r = $('#chart .focus') || $('#chart .fc, #chart .cn, #chart .hn, #chart .co-n, #chart .bx, #chart .dn, #chart .gn, #chart .tl');
+    if (st === 'dongtoc') { const fc = $('#chart .fc'); wr.scrollTop = 0; if (fc) wr.scrollLeft = Math.max(0, (parseFloat(fc.style.left) + 116) * S.chartScale - wr.clientWidth / 2); }
+    else if (st === 'quat') { wr.scrollLeft = Math.max(0, (+$('#chart').dataset.w * S.chartScale - wr.clientWidth) / 2); wr.scrollTop = Math.max(0, (+$('#chart').dataset.h * S.chartScale - wr.clientHeight) / 2); }
     else if (st === 'ngang' && r) { wr.scrollLeft = Math.max(0, (parseFloat(r.style.left) - 20) * S.chartScale); wr.scrollTop = Math.max(0, (parseFloat(r.style.top) + 27) * S.chartScale - wr.clientHeight / 2); }
     else if (r) { wr.scrollLeft = Math.max(0, (parseFloat(r.style.left) + r.offsetWidth / 2) * S.chartScale - wr.clientWidth / 2); wr.scrollTop = Math.max(0, (parseFloat(r.style.top) - 90) * S.chartScale); }
   }
@@ -1096,7 +1161,7 @@ function gateQuestions(id) {
 function gateHtml() {
   const g = S.gate || (S.gate = { step: 'info' });
   const lock = ls.get('gp-lock', 0);
-  const head = `<div class="gate-head"><span class="seal" aria-hidden="true">范</span><h1>${esc(familyTitle())}</h1><p>Uống nước nhớ nguồn</p></div>`;
+  const head = `<div class="gate-head"><span class="seal" aria-hidden="true">范</span><h1>${esc(familyTitle())}</h1><p>${esc(PROVERB)}</p></div>`;
   const foot = `<div class="gate-foot"><button class="link" data-act="gate-req">Chưa có tên trong gia phả? Gửi yêu cầu</button><br><button class="link" data-act="login">Người quản lý đăng nhập</button></div>`;
   if (lock > Date.now()) return head + `<div class="gate-card"><h2>Tạm khóa</h2><p>Bạn đã trả lời sai nhiều lần. Vui lòng thử lại sau ${Math.ceil((lock - Date.now()) / 60000)} phút, hoặc hỏi người thân trong họ.</p></div>` + foot;
   if (g.step === 'wait') return head + `<div class="gate-card"><h2>Đã gửi yêu cầu</h2><p>Người quản lý gia phả sẽ xem và thêm bạn vào cây. Khi được duyệt, mở lại trang này là vào được.</p><button class="btn block" data-act="gate-check">Kiểm tra lại</button>${g.msg ? `<p class="small" style="color:#A3261B">${esc(g.msg)}</p>` : ''}</div>` + foot;
@@ -1322,6 +1387,7 @@ function vCaidat() {
     ${ls.get('gp-who', null) && P(ls.get('gp-who', null).id) ? `<section class="card"><div class="sec-h"><h2>Bạn đã khai báo là</h2></div><p style="margin:0 0 10px"><b>${esc(P(ls.get('gp-who', null).id).name)}</b></p><button class="btn ghost" data-act="who-out">Khai báo lại / người khác dùng máy này</button></section>` : ''}
     <section class="card"><div class="sec-h"><h2>Tài khoản</h2></div>${S.me.signedIn ? `<p style="margin:0 0 10px">Đang đăng nhập: <b>${esc(S.me.name)}</b>${S.me.admin ? ' · <span class="pill ok">Quản lý</span>' : ''}</p><button class="btn ghost" data-act="logout">Đăng xuất</button>` : `<p class="muted" style="margin:0 0 10px">Đăng nhập để xác nhận, đề xuất sửa, hoặc quản lý gia phả.</p><button class="btn" data-act="login">Đăng nhập Google</button>`}</section>`;
   if (S.me.owner) h += `<section class="card"><div class="sec-h"><h2>Người cùng quản lý</h2></div><p class="small muted" style="margin-top:0">Những Gmail này được sửa trực tiếp và duyệt đề xuất.</p><div class="ppl">${(S.admins || []).map((em) => `<div class="prow"><span style="flex:1;word-break:break-all">${esc(em)}</span><button class="btn ghost" data-act="admin-del" data-v="${esc(em)}">Bỏ</button></div>`).join('') || '<p class="muted small">Chưa có ai.</p>'}</div><form class="form" style="padding:0;margin-top:10px" data-form="admin"><label>Thêm Gmail<input name="email" type="email" inputmode="email" placeholder="ten@gmail.com" required></label><button class="btn">Thêm người quản lý</button></form></section>`;
+  if (S.me.admin && !S.sample) h += `<section class="card"><div class="sec-h"><h2>Ảnh đầu trang chủ</h2></div><p class="small muted" style="margin-top:0">Ảnh nhà thờ họ, từ đường, mộ tổ… tối đa 4 ảnh, tự chuyển như trình chiếu. Ảnh ngang đẹp nhất.</p><div class="hdrg">${HDRK.map((k, i) => S.photos[k] ? `<div class="hdrc"><img src="${S.photos[k]}" alt="Ảnh ${i + 1}"><button class="btn ghost" data-act="hdr-del" data-id="${k}">Xoá</button></div>` : `<button class="hdrc add" data-act="hdr-add" data-id="${k}">＋<br><span class="small">Thêm ảnh ${i + 1}</span></button>`).join('')}</div></section>`;
   if (S.me.admin && !S.sample) {
     const st = S.settings;
     h += `<section class="card"><div class="sec-h"><h2>Thông tin dòng họ</h2></div><form class="form" style="padding:0" data-form="settings">
@@ -1581,6 +1647,7 @@ function render(keepFocus) {
   document.querySelectorAll('nav.tabs a').forEach((a) => { if (a.dataset.tab === TABOF[v]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const pend = S.me.admin ? pending().length + pendingReqCount() : 0; $('#moreBadge').innerHTML = pend ? `<span class="badge">${pend}</span>` : '';
   renderGate();
+  if (S.view === 'home') startHero();
   if (S.view === 'tree' && S.treeMode === 'chart') setupChart();
   if (keepFocus && fid && $('#' + fid)) { const e = $('#' + fid); e.focus(); try { e.setSelectionRange(pos, pos); } catch (_) {} }
 }
@@ -1816,12 +1883,16 @@ document.addEventListener('click', (e) => {
     'gate-check': guard(async () => { const rid = ls.get('gp-req', ''); if (!rid) { S.gate = { step: 'info' }; return renderGate(); } const sn = await S.db.doc('requests/' + rid).get(); const d = sn.exists ? sn.data() : null; if (d && d.status === 'ok' && d.personId && P(d.personId)) { ls.set('gp-req', ''); return gatePass(P(d.personId)); } S.gate.msg = d && d.status === 'no' ? 'Yêu cầu chưa được chấp nhận. Hãy liên hệ người quản lý gia phả.' : 'Yêu cầu vẫn đang chờ duyệt.'; renderGate(); }),
     'who-out': () => { ls.set('gp-who', null); S.gate = { step: 'info' }; renderGate(); },
     slist: () => statSheet(b.dataset.v, b.dataset.a),
+    'hdr-add': () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = guard(async () => { const f = inp.files[0]; if (!f) return; toast('Đang tải ảnh…', 30000); await S.db.doc('photos/' + id).set({ data: await resizeWide(f) }); toast('Đã thêm ảnh'); }); inp.click(); },
+    'hdr-del': guard(async () => { if (!(await confirmBox('Xoá ảnh', '<p>Xoá ảnh này khỏi trang chủ?</p>', 'Xoá'))) return; await S.db.doc('photos/' + id).delete(); toast('Đã xoá'); }),
+    'fc-tog': () => { const c = S.fcColl || (S.fcColl = new Set()); c.has(id) ? c.delete(id) : c.add(id); render(true); },
+    'fc-all': () => { const c = S.fcColl || (S.fcColl = new Set()); if (b.dataset.v === 'open') c.clear(); else S.list.forEach((p) => { if ((S.M.gen[p.id] || 9) >= (S.M.gen[(chartRootFor('dongtoc') || {}).id] || 1) + 1) c.add(p.id); }); render(true); },
     cscope: () => { S.chartScope = b.dataset.v; ls.set('gp-cscope', S.chartScope); S.chartScale = 0; render(); },
     'qh-set': () => { S.qhPick = b.dataset.v; render(); setTimeout(() => { const n = $('#qhq'); n && n.focus(); }, 60); },
     'qh-pick': () => { if (S.qhPick === 'a') { S.xA = id; ls.set('gp-me', id); } else { S.qhB = id; ls.set('gp-qhb', id); S.chartRoot = null; } S.qhPick = null; S.chartScale = 0; render(); },
     'pr-pick': () => { S.printWho = id; const n = $('#prq'); if (n) n.value = (P(id) || {}).name || ''; $('#prs').innerHTML = ''; },
     'pr-person': () => printDialog({ kind: 'person', who: id }),
-    cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle', S.chartStyle); S.chartScale = 0; render(); },
+    cstyle: () => { S.chartStyle = b.dataset.v; ls.set('gp-cstyle2', S.chartStyle); S.chartScale = 0; render(); },
     'chart-all': () => { S.chartRoot = null; S.chartScale = 0; render(); },
     'chart-from': () => { S.chartRoot = id; S.treeMode = 'chart'; S.chartScale = 0; closeSheet(); go('tree'); },
     theme: () => { ls.set('gp-theme', b.dataset.v); applyTheme(); render(); },

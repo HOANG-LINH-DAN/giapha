@@ -98,6 +98,40 @@ form[data-form=print][data-k=chart] .pk-who,form[data-form=print][data-k=book] .
 .rp-h{display:flex;gap:16px;align-items:center}.rp-h img,.rp-sil{width:72px;height:88px;object-fit:cover;border-radius:6px;background:#F3EBDD;display:block;overflow:hidden}.rp-h.big img,.rp-h.big .rp-sil{width:110px;height:134px}
 .rp-r{font-size:13px;color:#76573A}.rp-n{font-size:24px;font-weight:700;color:#7A1712}.rp-h.big .rp-n{font-size:30px}.rp-y{font-size:14px}
 .rp-t{width:100%;border-collapse:collapse;font-size:13.5px}.rp-t th{text-align:left;font-weight:400;color:#76573A;width:28%;vertical-align:top;padding:5px 8px 5px 0;border-bottom:1px solid #EFE3CC}.rp-t td{padding:5px 0;border-bottom:1px solid #EFE3CC;line-height:1.45}
+
+/* dòng tộc */
+.fc{position:absolute;background:#fff;border:2px solid #A3261B;border-radius:12px;overflow:hidden;box-shadow:0 3px 10px rgba(120,20,10,.15)}
+.fc.ng{border-color:#C9A56B}.fc.ng .fch{background:#B88A4A}
+.fc.root{border-width:3px;box-shadow:0 0 0 4px #F3D9A0,0 6px 16px rgba(120,20,10,.25)}.fc.focus{box-shadow:0 0 0 4px #F5C542}
+.fch{height:28px;line-height:28px;background:#A3261B;color:#FFF4D6;font:700 .78rem 'Be Vietnam Pro',sans-serif;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcr{display:flex;align-items:center;gap:6px;width:100%;height:46px;border:0;background:#fff;padding:0 10px;text-align:left;color:#2B1F17;border-top:1px solid #F1E3CF}
+.fch+.fcr{border-top:0}.fcr.sp{background:#FFFBF4}
+.fcn{flex:1;min-width:0;display:flex;flex-direction:column}
+.fcn b{font:700 .9rem/1.15 'Noto Serif',serif;text-transform:uppercase;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcr.sp .fcn b{font-size:.82rem;color:#5A3B2A}
+.fcn small{font-size:.72rem;color:#8A6F55}
+.fcg{flex:none;font:600 .68rem 'Be Vietnam Pro',sans-serif;background:#EFE6D8;color:#6B4E2E;border-radius:6px;padding:2px 6px}
+.fct{position:absolute;width:52px;height:24px;border-radius:99px;border:1.5px solid #A3261B;background:#fff;color:#A3261B;font:700 .78rem 'Be Vietnam Pro',sans-serif;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.cs.fcl line{stroke:#B5413A;stroke-width:2}
+.fban{position:absolute;top:10px;transform:translateX(-50%);text-align:center;white-space:nowrap}
+.fban-in{display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,#B3261B,#7A1712);color:#FFE29A;padding:12px 26px;border:2px solid #D9A84B;border-radius:6px;box-shadow:0 0 0 4px #7A1712,0 0 0 6px #D9A84B,0 6px 16px rgba(0,0,0,.2)}
+.fban-in b{font:700 1.5rem 'Noto Serif',serif;letter-spacing:1px}
+.fban-o{width:28px;height:14px;border-top:2px solid #D9A84B;border-bottom:2px solid #D9A84B;border-radius:50%}
+.fban small{display:block;margin-top:14px;font:700 .95rem 'Noto Serif',serif;color:#7A1712}
+/* ảnh đầu trang */
+.hero{position:relative;overflow:hidden}.wrap.lift{position:relative;z-index:2}.hero .hc{position:relative;z-index:1}
+.hero.has-ph{min-height:250px;display:flex;flex-direction:column;justify-content:flex-end}
+.hs{position:absolute;inset:0}.hs-i{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease;transform:scale(1.04)}
+.hs-i.on{opacity:1;animation:hsz 6s ease-out forwards}@keyframes hsz{from{transform:scale(1.08)}to{transform:scale(1)}}
+.hs-sh{position:absolute;inset:0;background:linear-gradient(180deg,rgba(60,8,4,.35) 0%,rgba(60,8,4,.15) 35%,rgba(90,14,8,.88) 100%)}
+.hs-dots{position:absolute;right:18px;bottom:56px;display:flex;gap:6px;z-index:2}.hs-d{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.5)}.hs-d.on{background:#FFE29A;width:18px;border-radius:4px}
+.hero.has-ph h1,.hero.has-ph .hello{text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.hero .hello{font-style:italic;line-height:1.35}
+.hi2{margin:-4px 0 10px;opacity:.9;font-size:.9rem}
+.hdrg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hdrc{display:flex;flex-direction:column;gap:6px;align-items:stretch}.hdrc img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:12px}
+.hdrc.add{aspect-ratio:16/10;border:2px dashed var(--line);border-radius:12px;background:var(--soft);color:var(--mut);font-size:1.6rem;justify-content:center;align-items:center}
+@media (prefers-reduced-motion:reduce){.hs-i.on{animation:none}.hs-i{transition:none}}
 </style>
 </head>
 <body class="t-do">
