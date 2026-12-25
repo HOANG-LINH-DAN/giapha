@@ -2500,6 +2500,17 @@ function updateRole() {
   S.me.admin = S.me.owner || (!!em && (S.admins || []).includes(em));
 }
 applyTheme(); rebuild(); route();
+// Tự lấy bản mới khi trang vừa được cập nhật (tránh trình duyệt giữ bản cũ)
+(function checkVer() {
+  if (!window.GP_VER || /__V__/.test(window.GP_VER) || !window.fetch) return;
+  fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((v) => {
+    v = (v || '').trim(); if (!v || v === window.GP_VER) return;
+    let tried = ''; try { tried = sessionStorage.getItem('gp-ver-try') || ''; } catch (e) {}
+    if (tried === v) return; try { sessionStorage.setItem('gp-ver-try', v); } catch (e) {}
+    location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
+  }).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkVer, 500); }, { once: true });
+})();
 if (ls.get('gp-loc', 0)) setTimeout(() => locate(false), 2500);
 (() => {
   const cfg = window.GP_CONFIG;
