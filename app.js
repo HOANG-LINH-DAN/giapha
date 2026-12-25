@@ -54,6 +54,20 @@ function computeChi(M) {
   heads.forEach((h) => { const st = [h.head]; while (st.length) { const q = st.pop(); if (chi[q.id] != null) continue; chi[q.id] = h.no; h.n++; (M.kidsOf[q.id] || []).forEach((k) => { if (M.blood.has(k.id) && k.fatherId === q.id) st.push(k); }); } });
   Object.values(M.byId).forEach((p) => { if (chi[p.id] != null || M.blood.has(p.id) || p.sex !== 'F') return; const h = (p.spouses || []).find((x) => chi[x] != null && M.byId[x] && M.byId[x].sex !== 'F'); if (h) chi[p.id] = chi[h]; });
 }
+// Trưởng ngành / trưởng chi: người đích trưởng còn sống theo dòng con trai trưởng; dòng trưởng tuyệt tự thì sang dòng thứ.
+function heirOf(M, p, seen = new Set()) {
+  if (!p || seen.has(p.id)) return null; seen.add(p.id);
+  if (p.living) return p;
+  let sons = (M.kidsOf[p.id] || []).filter((k) => k.sex !== 'F' && M.blood.has(k.id) && k.fatherId === p.id);
+  sons = M.sortKids(sons); if (sons.some((k) => M.chi[k.id] != null && M.gen[k.id] === chiGen())) sons.sort((a, b) => (M.chi[a.id] ?? 99) - (M.chi[b.id] ?? 99));
+  for (const k of sons) { const h = heirOf(M, k, seen); if (h) return h; }
+  return null;
+}
+function computeHeads(M) {
+  const st = S.settings, man = (id) => (id && M.byId[id] ? M.byId[id] : null);
+  M.truongNganh = man(st.truongNganh) || heirOf(M, M.root); M.truongNganhAuto = !man(st.truongNganh);
+  M.truongChi = {}; (M.chiHeads || []).forEach((h) => { const m = man((st.truongChi || {})[h.no]); M.truongChi[h.no] = { p: m || heirOf(M, h.head), auto: !m }; });
+}
 const chiName = (no) => 'Chi ' + no + (no === 1 ? ' (chi trưởng)' : '');
 function rebuild() {
   S.M = Core.build(S.list, S.settings.rootId);
@@ -63,6 +77,7 @@ function rebuild() {
   const yr = new Date().getFullYear();
   const aliveSpouse = (p) => (p.spouses || []).some((x) => { const q = S.M.byId[x]; return q && q.living && q.birth && q.birth.y && q.birth.y > yr - 100; });
   if (dg) S.list.forEach((p) => { const g = S.M.gen[p.id]; const by = p.birth && p.birth.y; if (g && g <= dg && p.living && (!by || by < yr - 100) && !aliveSpouse(p)) { p.living = false; p._autoDead = true; } });
+  computeHeads(S.M);
 }
 
 /* ---------- Tiện ích hiển thị ---------- */
@@ -98,6 +113,7 @@ function role(p) {
   if (M.root && p.id === M.root.id) parts.push('Thủy tổ');
   else if (!M.blood.has(p.id) && g) parts.push(M.root && (p.spouses || []).includes(M.root.id) ? (p.sex === 'F' ? 'Vợ thủy tổ' : 'Chồng thủy tổ') : p.sex === 'F' ? 'Con dâu' : 'Con rể');
   else if (M.chi && M.chi[p.id] != null) { const no = M.chi[p.id], h = M.chiHeads.find((x) => x.no === no); parts.push(h && h.head.id === p.id ? 'Tổ chi ' + no + (no === 1 ? ' (chi trưởng)' : '') : 'Chi ' + no); }
+  if (M.truongNganh && M.truongNganh.id === p.id) parts.unshift('Trưởng ngành'); else { const tc = Object.entries(M.truongChi || {}).find(([, v]) => v.p && v.p.id === p.id); if (tc) parts.unshift('Trưởng chi ' + tc[0]); }
   return parts.join(' · ');
 }
 function prow(p, extra = '') {
@@ -164,6 +180,7 @@ function vHome() {
   }
   h += noticeHtml();
   h += nearHtml();
+  h += headsCard();
   h += homeExtras();
   { const now = new Date(), ev = lunarEvents(now, 2); S._evHome = ev;
     if (ev.length) h += `<section class="card hl" style="padding:8px 12px">${ev.map((e, i) => evRow(e, i).replace('data-act="ev"', 'data-act="evh"')).join('')}</section>`; }
@@ -1050,6 +1067,14 @@ function homeMedia() {
   const vids = ls2.filter((l) => ytEmbed(l.url)), others = ls2.filter((l) => !ytEmbed(l.url));
   return `<section class="card"><div class="sec-h"><h2>Video và tư liệu</h2><button class="link" data-act="go" data-v="tulieu">Tất cả</button></div>${vids.slice(0, 3).map((l) => `<div class="ytw"><iframe src="${esc(ytEmbed(l.url))}" title="${esc(l.title)}" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="small" style="margin:6px 0 12px"><b>${esc(l.title)}</b></div>`).join('')}${others.slice(0, 4).map((l) => `<a class="prow" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener"><span class="ic">🔗</span><span style="flex:1"><b>${esc(l.title)}</b></span></a>`).join('')}</section>`;
 }
+function headsCard() {
+  const M = S.M; if (!M.root || (!M.truongNganh && !(M.chiHeads || []).length)) return '';
+  const row = (lbl, p, auto, sub) => p ? `<button class="prow" data-act="person" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1;min-width:0"><span class="small muted">${esc(lbl)}${auto ? '' : ' · do họ chọn'}</span><br><span class="pname">${esc(dn(p))}</span>${sub ? `<br><span class="pmeta">${esc(sub)}</span>` : ''}</span><span class="muted">${I.chev}</span></button>` : `<div class="prow"><span class="small muted">${esc(lbl)}: chưa xác định</span></div>`;
+  return `<section class="card"><div class="sec-h"><h2>Trưởng ngành, trưởng chi</h2>${S.me.admin ? '<button class="link" data-act="go" data-v="caidat">Sửa</button>' : ''}</div>
+    ${row('Trưởng ngành', M.truongNganh, M.truongNganhAuto, years(M.truongNganh || {}) )}
+    ${(M.chiHeads || []).map((h) => { const t = M.truongChi[h.no] || {}; return row('Trưởng ' + chiName(h.no).toLowerCase().replace('chi', 'chi'), t.p, t.auto, 'Tổ chi: ' + h.head.name); }).join('')}
+    <p class="small muted" style="margin:8px 0 0">Tự tính theo lệ đích trưởng: người còn sống đứng đầu dòng con trai trưởng; dòng trưởng không còn con trai thì sang dòng thứ.</p></section>`;
+}
 /* ---------- Trang chủ: lối tắt, tin ghim, chiến dịch ---------- */
 function homeExtras() {
   const tiles = [['go:phaky', I.book, 'Phả ký', 'Lịch sử dòng họ'], ['go:gio', I.event, 'Sự kiện', 'Giỗ, lễ, họp họ'], ['go:bangtin', I.news, 'Bảng tin', 'Thông báo, hiếu hỉ'], ['go:quy', I.coin, 'Quỹ họ', 'Thu chi, công đức'], ['go:tulieu', I.photo, 'Tư liệu', 'Ảnh, văn bản, video'], ['go:danhba', I.phone, 'Danh bạ', 'Điện thoại, địa chỉ']];
@@ -1741,6 +1766,8 @@ function vCaidat() {
       <label>Thủy tổ (gốc của phả đồ)<select name="rootId">${personOptions(st.rootId || '', 'Tự động chọn')}</select></label>
       <label>Màu mặc định cho người mới mở<select name="defaultTheme">${THEMES.map(([k, n]) => `<option value="${k}" ${(st.defaultTheme || 'do') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="two"><label>Ghi “Cụ ông / Cụ bà” cho đời từ I đến<select name="titleGen">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(st.titleGen == null ? 3 : +st.titleGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không ghi'}</option>`).join('')}</select></label>
+      <label>Trưởng ngành<select name="truongNganh">${personOptions(st.truongNganh || '', 'Tự động theo dòng trưởng' + (S.M.truongNganhAuto && S.M.truongNganh ? ' (' + S.M.truongNganh.name + ')' : ''))}</select></label>
+      ${(S.M.chiHeads || []).map((h) => { const t = S.M.truongChi[h.no] || {}; return `<label>Trưởng ${esc(chiName(h.no).toLowerCase())}<select name="truongChi${h.no}">${personOptions((st.truongChi || {})[h.no] || '', 'Tự động' + (t.auto && t.p ? ' (' + t.p.name + ')' : ''))}</select></label>`; }).join('')}
       <label>Chia chi từ đời<select name="chiGen">${[2, 3, 4, 5].map((n) => `<option value="${n}" ${chiGen() === n ? 'selected' : ''}>Đời ${Core.roman(n)}${n === 2 ? ' (các con trai của cụ thủy tổ)' : ''}</option>`).join('')}</select></label>
       <p class="small muted" style="margin:-6px 0 4px">Mỗi con trai ở đời này lập một chi. Chi 1 (chi trưởng) là dòng con trai trưởng, chi 2 là con trai thứ hai… xếp theo “Con thứ”, không có thì theo năm sinh. Con gái không lập chi, con dâu thuộc chi của chồng. Muốn đổi số chi, mở hồ sơ ông tổ chi → Sửa → Số chi.</p>
       <label>Người không có năm sinh, coi như đã mất: đời I đến<select name="deadGen">${[0, 1, 2, 3, 4].map((n) => `<option value="${n}" ${(st.deadGen == null ? 3 : +st.deadGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không áp dụng'}</option>`).join('')}</select></label></div>
@@ -2169,7 +2196,7 @@ document.addEventListener('submit', (e) => {
   if (kind === 'print') { const v = (n) => { const el = f.querySelector(`[name="${n}"]:checked`) || f.elements[n]; return el ? el.value : ''; }; return doPrint({ kind: v('kind'), style: v('style'), scope: v('scope'), paper: v('paper'), fit: v('fit'), who: S.printWho }); }
   if (kind === 'person') guard(submitPerson)(f);
   if (kind === 'settings') guard(async () => {
-    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value, chiGen: +f.elements.chiGen.value });
+    const st = Object.assign({}, S.settings, { title: f.elements.title.value.trim(), rootId: f.elements.rootId.value || null, defaultTheme: f.elements.defaultTheme.value, hideLiving: f.elements.hideLiving.checked, titleGen: +f.elements.titleGen.value, hoKhan: f.elements.hoKhan.value.trim(), nguoiKhan: f.elements.nguoiKhan.value.trim(), diaChi: f.elements.diaChi.value.trim(), deadGen: +f.elements.deadGen.value, chiGen: +f.elements.chiGen.value, truongNganh: f.elements.truongNganh.value || null, truongChi: Object.fromEntries((S.M.chiHeads || []).map((h) => [h.no, (f.elements['truongChi' + h.no] || {}).value || null])) });
     await S.db.doc('settings/main').set(st); toast('Đã lưu cài đặt');
   })();
   if (kind === 'gate') {
