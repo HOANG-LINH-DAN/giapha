@@ -976,7 +976,7 @@ function canChiNow(dt = new Date()) {
 }
 function nextOf(ev, from = new Date()) {
   const t0 = d0(from);
-  if (ev.cal === 'lunar') { const ly = Core.solar2lunar(t0.getDate(), t0.getMonth() + 1, t0.getFullYear()).y; for (const y of [ly - 1, ly, ly + 1]) { const s = Core.lunar2solar(+ev.ld, +ev.lm, y, 0); const d = new Date(s[2], s[1] - 1, s[0]); if (d >= t0) return d; } return null; }
+  if (ev.cal === 'lunar') { const ly = Core.solar2lunar(t0.getDate(), t0.getMonth() + 1, t0.getFullYear()).y; for (const y of [ly - 1, ly, ly + 1]) { const s = Core.lunar2solar(+ev.ld, +ev.lm, y, 0); const d = new Date(s.y, s.m - 1, s.d); if (d >= t0) return d; } return null; }
   const d = isoD(ev.date); if (!d) return null;
   if (ev.yearly) { let n = new Date(t0.getFullYear(), d.getMonth(), d.getDate()); if (n < t0) n = new Date(t0.getFullYear() + 1, d.getMonth(), d.getDate()); return n; }
   return d >= t0 ? d : null;
@@ -1041,7 +1041,7 @@ const lunarStr = (dt) => { const l = Core.solar2lunar(dt.getDate(), dt.getMonth(
 const dayStr = (dt) => `${WD[dt.getDay()]}, ngày ${fmtD(dt)} (tức ${lunarStr(dt)} âm lịch)`;
 const isoOf = (dt) => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
 const parentsOf = (p) => { const f = P(p.fatherId), m = P(p.motherId); return [f && hon(f), m && hon(m)].filter(Boolean).join(' và '); };
-function nextLe(d, m) { const t0 = d0(new Date()), ly = Core.solar2lunar(t0.getDate(), t0.getMonth() + 1, t0.getFullYear()).y; for (const y of [ly, ly + 1]) { const s = Core.lunar2solar(d, m, y, 0); const dt = new Date(s[2], s[1] - 1, s[0]); if (dt >= t0) return dt; } return null; }
+function nextLe(d, m) { const t0 = d0(new Date()), ly = Core.solar2lunar(t0.getDate(), t0.getMonth() + 1, t0.getFullYear()).y; for (const y of [ly, ly + 1]) { const s = Core.lunar2solar(d, m, y, 0); const dt = new Date(s.y, s.m - 1, s.d); if (dt >= t0) return dt; } return null; }
 function tplPicker() {
   openSheet(`<div class="det"><h2>Chọn mẫu tin</h2><p class="small muted" style="margin-top:0">Chọn loại tin và người liên quan, app tự viết sẵn nội dung từ gia phả. Bạn xem lại, sửa nếu cần rồi đăng.</p><div class="menu">${TPLS.map(([k, n]) => `<button data-act="tpl" data-v="${k}"><span class="ic">${{ hieu: '🕯', hi: '💍', daythang: '🍼', tang: '🪷', gio: '🙏', le: '🏮', tho: '🎂' }[k]}</span><span class="tx"><b>${n}</b></span><span class="muted">${I.chev}</span></button>`).join('')}<button data-act="post-blank"><span class="ic">✎</span><span class="tx"><b>Tin tự viết</b></span><span class="muted">${I.chev}</span></button></div></div>`);
 }
@@ -1063,7 +1063,7 @@ function tplForm(kind, pre = {}) {
       <div class="two"><label>Ngày<input type="date" name="date" value="${todayISO()}"></label><label>Giờ<input name="time" placeholder="10 giờ"></label></div><label>Tại<input name="place" placeholder="Tư gia, nhà hàng…"></label>`;
   } else if (kind === 'daythang') {
     let def = todayISO();
-    if (p && p.birth && p.birth.d && p.birth.m && p.birth.y) { const l = Core.solar2lunar(p.birth.d, p.birth.m, p.birth.y); const nm = l.m === 12 ? [1, l.y + 1] : [l.m + 1, l.y]; const s = Core.lunar2solar(Math.min(l.d, 29), nm[0], nm[1], 0); def = isoOf(new Date(s[2], s[1] - 1, s[0])); }
+    if (p && p.birth && p.birth.d && p.birth.m && p.birth.y) { const l = Core.solar2lunar(p.birth.d, p.birth.m, p.birth.y); const nm = l.m === 12 ? [1, l.y + 1] : [l.m + 1, l.y]; const s = Core.lunar2solar(Math.min(l.d, 29), nm[0], nm[1], 0); def = isoOf(new Date(s.y, s.m - 1, s.d)); }
     f = pick + `<label>Loại lễ<select name="loai"><option>Đầy tháng</option><option>Thôi nôi (đầy năm)</option><option>Đầy cữ</option></select></label><div class="two"><label>Ngày<input type="date" name="date" value="${def}"></label><label>Giờ<input name="time" placeholder="11 giờ"></label></div><label>Tại<input name="place" value="${esc(p ? (P(p.fatherId) || {}).addr || '' : '')}" placeholder="Tư gia"></label><p class="small muted" style="margin:0">Ngày đầy tháng tự tính theo âm lịch (tròn một tháng âm sau ngày sinh), sửa được.</p>`;
   } else if (kind === 'tang') {
     const ms = p ? tangMilestones(p) : [];
@@ -1420,8 +1420,11 @@ const WD = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 
 function gioKind(p, ly) { const l = Core.lunarOfDeath(p); if (!l || !l.y) return 'gio'; const n = ly - l.y; return n === 1 ? 'giodau' : n === 2 ? 'giohet' : 'gio'; }
 const GIO_NAME = { gio: 'Giỗ', giodau: 'Giỗ đầu', giohet: 'Giỗ hết (mãn tang)' };
 function tangMilestones(p) {
-  if (p.living || !p.death || !p.death.d || !p.death.m || !p.death.y || p.death.approx) return [];
-  const D = new Date(p.death.y, p.death.m - 1, p.death.d);
+  if (p.living) return [];
+  let D = null;
+  if (p.death && p.death.d && p.death.m && p.death.y && !p.death.approx) D = new Date(p.death.y, p.death.m - 1, p.death.d);
+  else if (p.lunarDeath && p.lunarDeath.d && p.lunarDeath.m && p.lunarDeath.y) { const s0 = Core.lunar2solar(p.lunarDeath.d, p.lunarDeath.m, p.lunarDeath.y, p.lunarDeath.leap ? 1 : 0); if (s0 && s0.y) D = new Date(s0.y, s0.m - 1, s0.d); }
+  if (!D) return [];
   const out = [[3, 'tang3', 'Lễ 3 ngày (mở cửa mả)'], [7, 'tuan7', 'Lễ 7 ngày (tuần đầu)'], [49, 'tuan49', 'Lễ 49 ngày (chung thất)'], [100, 'tuan100', 'Lễ 100 ngày (tốt khốc)']]
     .map(([n, k, t]) => ({ date: new Date(D.getTime() + (n - 1) * DAY), key: k, title: t, kind: 'tang', p }));
   const l = Core.lunarOfDeath(p);
@@ -1445,9 +1448,10 @@ function lunarEvents(from, days, opt = {}) {
   if (!opt.noGio) {
     const tl = Core.solar2lunar(start.getDate(), start.getMonth() + 1, start.getFullYear());
     S.list.forEach((p) => {
-      if (p.living) return; const l = Core.lunarOfDeath(p); if (!l) return;
+      if (p.living) return;
       const recent = tangMilestones(p);
       recent.forEach((e) => { if (e.date >= start && e.date < end) ev.push(Object.assign({ lunar: Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()) }, e)); });
+      const l = Core.lunarOfDeath(p); if (!l) return;
       for (let ly = tl.y; ly <= tl.y + Math.ceil(days / 354) + 1; ly++) {
         if (l.y && ly - l.y <= 2) continue; // giỗ đầu, giỗ hết đã có ở trên
         const s0 = Core.gioInLunarYear(l.d, l.m, ly); if (!s0) continue;
