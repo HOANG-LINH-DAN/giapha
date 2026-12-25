@@ -147,6 +147,7 @@ function vHome() {
   }
   h += noticeHtml();
   h += nearHtml();
+  h += homeExtras();
   { const now = new Date(), ev = lunarEvents(now, 2); S._evHome = ev;
     if (ev.length) h += `<section class="card hl" style="padding:8px 12px">${ev.map((e, i) => evRow(e, i).replace('data-act="ev"', 'data-act="evh"')).join('')}</section>`; }
   if (next) {
@@ -738,6 +739,311 @@ function startHero() {
   heroTimer = setInterval(() => { if (!document.body.contains(el)) return clearInterval(heroTimer); imgs[i].classList.remove('on'); dots[i] && dots[i].classList.remove('on'); i = (i + 1) % imgs.length; imgs[i].classList.add('on'); dots[i] && dots[i].classList.add('on'); }, 4500);
 }
 
+/* ===================== Tiện ích dòng họ: quỹ, sự kiện, phả ký, bảng tin, tư liệu, danh bạ ===================== */
+Object.assign(I, {
+  coin: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>',
+  book: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 7h6M9 11h6"/></svg>',
+  news: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg>',
+  qr: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3M14 20h2"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/></svg>',
+  temple: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 9c4 0 7-2 10-6 3 4 6 6 10 6M4 9v11h16V9M9 20v-6h6v6M2 20h20"/></svg>',
+  event: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/></svg>',
+});
+const CT = (kind) => (S.content || []).filter((x) => x.kind === kind);
+const canW = () => S.me.admin && S.db && !S.db.preview && !S.sample;
+const vnd = (n) => (Math.round(+n || 0)).toLocaleString('vi-VN') + 'đ';
+const vndS = (n) => { n = +n || 0; const a = Math.abs(n); return (a >= 1e9 ? (n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' tỷ' : a >= 1e6 ? (n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tr' : a >= 1e3 ? Math.round(n / 1e3) + 'k' : n + 'đ'); };
+const money = (s) => +String(s || '').replace(/[^\d]/g, '') || 0;
+const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const isoD = (s) => { const m = String(s || '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+const fmtISO = (s) => { const d = isoD(s); return d ? fmtD(d) : ''; };
+const inits = (n) => String(n || '?').trim().split(/\s+/).slice(-2).map((w) => w[0] || '').join('').toUpperCase();
+async function addContent(obj) { if (!canW()) throw new Error('Chỉ người quản lý mới ghi được'); obj.at = obj.at || Date.now(); obj.by = S.me.name || S.me.email || ''; return S.db.collection('content').add(obj); }
+async function setContent(id, obj) { if (!canW()) throw new Error('Chỉ người quản lý mới ghi được'); return S.db.doc('content/' + id).set(obj, { merge: true }); }
+async function delContent(id) { if (!canW()) throw new Error('Chỉ người quản lý mới ghi được'); return S.db.doc('content/' + id).delete(); }
+
+/* ---------- VietQR (chuẩn EMVCo/NAPAS, tạo ngay trên máy) ---------- */
+const BANKS = [['970436', 'Vietcombank'], ['970418', 'BIDV'], ['970415', 'VietinBank'], ['970405', 'Agribank'], ['970407', 'Techcombank'], ['970422', 'MB Bank'], ['970416', 'ACB'], ['970432', 'VPBank'], ['970423', 'TPBank'], ['970403', 'Sacombank'], ['970441', 'VIB'], ['970443', 'SHB'], ['970437', 'HDBank'], ['970448', 'OCB'], ['970426', 'MSB'], ['970440', 'SeABank'], ['970449', 'LPBank'], ['970431', 'Eximbank'], ['970428', 'Nam A Bank'], ['970409', 'Bac A Bank']];
+const bankName = (bin) => (BANKS.find((b) => b[0] === bin) || [bin, bin])[1];
+function crc16(s) { let c = 0xFFFF; for (let i = 0; i < s.length; i++) { c ^= s.charCodeAt(i) << 8; for (let j = 0; j < 8; j++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c.toString(16).toUpperCase().padStart(4, '0'); }
+function vietqrPayload(bin, acc, amount, info) {
+  const f = (id, v) => id + String(v.length).padStart(2, '0') + v;
+  const ascii = (t) => Core.fold(t || '').replace(/[^a-z0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 60);
+  let p = f('00', '01') + f('01', amount ? '12' : '11') + f('38', f('00', 'A000000727') + f('01', f('00', bin) + f('01', String(acc).replace(/\s/g, ''))) + f('02', 'QRIBFTTA')) + f('53', '704') + (amount ? f('54', String(Math.round(amount))) : '') + f('58', 'VN') + (info ? f('62', f('08', ascii(info))) : '') + '6304';
+  return p + crc16(p);
+}
+const QRLIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+async function qrSvg(text, cell = 5) { await loadScript(QRLIB); const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true }); }
+async function fillQr() { for (const el of document.querySelectorAll('[data-qr]')) { if (el.dataset.done) continue; el.dataset.done = 1; try { el.innerHTML = await qrSvg(el.dataset.qr); } catch (e) { el.textContent = 'Chưa tạo được mã QR'; } } }
+function acctCard(a, amount, info) {
+  return `<div class="acct"><div class="qrbox" data-qr="${esc(vietqrPayload(a.bank, a.acc, amount, info))}"></div><div class="acct-t"><b>${esc(bankName(a.bank))}</b><span class="mono">${esc(a.acc)}</span><span>${esc(a.holder || '')}</span>${a.useFor ? `<small class="muted">${esc(a.useFor)}</small>` : ''}${info ? `<small>Nội dung: <b>${esc(Core.fold(info).toUpperCase().slice(0, 40))}</b></small>` : ''}<button class="link" data-act="copy" data-v="${esc(a.acc)}">Chép số tài khoản</button></div></div>`;
+}
+
+/* ---------- Quỹ họ ---------- */
+const GROUPS = ['Đất hương hoả', 'Từ đường, công trình', 'Đồ thờ, tự khí', 'Sắc phong, di vật'];
+function fundData() {
+  const tx = CT('tx').slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
+  const bal = tx.reduce((s, t) => s + (t.dir === 'in' ? 1 : -1) * (+t.amount || 0), 0);
+  const assets = CT('asset').filter((a) => a.status !== 'gone'), av = assets.reduce((s, a) => s + (+a.value || 0), 0);
+  return { tx, bal, assets, av };
+}
+const campRaised = (c) => CT('tx').filter((t) => t.dir === 'in' && t.camp === c.id).reduce((s, t) => s + (+t.amount || 0), 0);
+const daysLeft = (iso) => { const d = isoD(iso); return d ? Math.ceil((d0(d) - d0(new Date())) / DAY) : null; };
+const whoShow = (t) => (t.anon ? 'Ẩn danh' : t.who || '');
+function txRow(t) {
+  const camp = t.camp && CT('camp').find((c) => c.id === t.camp);
+  const title = t.dir === 'in' ? (camp ? 'Góp: ' + camp.name : 'Đóng góp quỹ họ') : (t.note || 'Chi quỹ');
+  return `<button class="txr" data-act="tx-view" data-id="${esc(t.id)}"><span class="txa ${t.dir}">${esc(t.anon ? 'AD' : inits(t.who || (t.dir === 'in' ? 'Quỹ' : 'Chi')))}</span><span class="txm"><b>${esc(title)}</b><small>${esc([t.no, whoShow(t), fmtISO(t.date)].filter(Boolean).join(' · '))}</small></span><span class="txv ${t.dir}">${t.dir === 'in' ? '+' : '−'}${vndS(t.amount)}</span>${t.img ? '<span class="txc" aria-label="Có ảnh đính kèm">📎</span>' : ''}</button>`;
+}
+function flowChart(tx) {
+  const now = new Date(), ms = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); ms.push({ y: d.getFullYear(), m: d.getMonth() + 1, in: 0, out: 0 }); }
+  tx.forEach((t) => { const d = isoD(t.date); if (!d) return; const b = ms.find((x) => x.y === d.getFullYear() && x.m === d.getMonth() + 1); if (b) b[t.dir === 'in' ? 'in' : 'out'] += +t.amount || 0; });
+  const mx = Math.max(1, ...ms.map((b) => Math.max(b.in, b.out))), H = 110, W = 460, bw = W / 6;
+  const bars = ms.map((b, i) => { const x = i * bw + bw / 2, hi = Math.max(2, b.in / mx * H), ho = Math.max(2, b.out / mx * H); return `<rect x="${x - 11}" y="${H - hi + 6}" width="10" height="${hi}" rx="3" fill="#2E8B57"><title>Thu ${vnd(b.in)}</title></rect><rect x="${x + 1}" y="${H - ho + 6}" width="10" height="${ho}" rx="3" fill="#C0392B"><title>Chi ${vnd(b.out)}</title></rect><text x="${x}" y="${H + 22}" text-anchor="middle" class="fl-t">T${b.m}</text>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H + 28}" class="flow" role="img" aria-label="Dòng tiền 6 tháng gần nhất">${bars}</svg>`;
+}
+function vQuy() {
+  const F = fundData(), tab = S.fundTab || 'tien', now = new Date(), ym = (t) => { const d = isoD(t.date); return d && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); };
+  const tin = F.tx.filter((t) => t.dir === 'in' && ym(t)).reduce((s, t) => s + (+t.amount || 0), 0), tout = F.tx.filter((t) => t.dir === 'out' && ym(t)).reduce((s, t) => s + (+t.amount || 0), 0);
+  let h = bar('Quỹ họ', 'more') + `<div class="wrap pad"><section class="fund-hd"><div class="fh-l">TỔNG TÀI SẢN DÒNG HỌ</div><div class="fh-v">${vnd(F.bal + F.av)}</div><div class="fh-g"><div><span>QUỸ TIỀN</span><b>${vndS(F.bal)}</b></div><div><span>HIỆN VẬT</span><b>${vndS(F.av)}</b></div></div>${canW() ? `<button class="fh-b" data-act="fund-new">${I.pen || '✎'} Ghi sổ</button>` : ''}</section>
+    <div class="seg" role="group" aria-label="Loại sổ"><button data-act="fund-tab" data-v="tien" aria-pressed="${tab === 'tien'}">Quỹ tiền</button><button data-act="fund-tab" data-v="vat" aria-pressed="${tab === 'vat'}">Hiện vật</button><button data-act="fund-tab" data-v="cd" aria-pressed="${tab === 'cd'}">Chiến dịch</button></div>`;
+  if (tab === 'tien') {
+    const fl = S.txFilter || 'all', list = F.tx.filter((t) => fl === 'all' || t.dir === fl), yr = now.getFullYear();
+    const plans = CT('plan').filter((p) => +p.year === yr);
+    h += `<div class="two2"><section class="card tile"><span class="small muted">ĐÃ THU THÁNG ${now.getMonth() + 1}</span><b class="pos">${vndS(tin)}</b></section><section class="card tile"><span class="small muted">ĐÃ CHI THÁNG ${now.getMonth() + 1}</span><b class="neg">${vndS(tout)}</b></section></div>
+      <section class="card"><div class="sec-h"><h2>Dòng tiền quỹ</h2><span class="small muted">6 tháng gần nhất</span></div>${flowChart(F.tx)}<div class="small" style="display:flex;justify-content:space-between"><span><i class="lg in"></i>Thu <i class="lg out"></i>Chi</span><b style="color:var(--pri)">Kết dư: ${vndS(F.bal)}</b></div></section>`;
+    if (plans.length) h += `<section class="card"><div class="sec-h"><h2>Kế hoạch chi năm ${yr}</h2></div>${plans.map((p) => { const sp = F.tx.filter((t) => t.dir === 'out' && t.plan === p.id && (isoD(t.date) || now).getFullYear() === yr).reduce((s, t) => s + (+t.amount || 0), 0), pc = Math.min(100, Math.round(sp / Math.max(1, +p.budget) * 100)); return `<div class="plan"><div class="plan-r"><b>${esc(p.name)}</b><span>${vndS(sp)} / ${vndS(p.budget)}</span></div><div class="pbar"><i style="width:${pc}%"></i></div></div>`; }).join('')}</section>`;
+    h += `<section class="card"><div class="sec-h"><h2>Giao dịch</h2><span class="small muted">${F.tx.length} phiếu</span></div><div class="seg sm" role="group"><button data-act="tx-f" data-v="all" aria-pressed="${fl === 'all'}">Tất cả</button><button data-act="tx-f" data-v="in" aria-pressed="${fl === 'in'}">Thu vào</button><button data-act="tx-f" data-v="out" aria-pressed="${fl === 'out'}">Chi ra</button></div>${list.slice(0, 80).map(txRow).join('') || '<p class="muted">Chưa có phiếu nào.</p>'}
+      <button class="prow" data-act="fund-pdf" style="margin-top:10px"><span class="ic">${I.print}</span><span style="flex:1"><b>Sổ quỹ công khai</b><br><span class="small muted">Xuất PDF thu chi để đọc trước họ</span></span><span class="link">Xuất PDF</span></button>
+      <p class="note">Mọi khoản thu chi đều ghi rõ người nhập và thời điểm. Phiếu đã vào sổ không sửa, không xoá được; cần điều chỉnh thì ghi phiếu mới để cân bằng lại.</p></section>`;
+  } else if (tab === 'vat') {
+    h += `<section class="card">${F.assets.map((a) => `<button class="txr" data-act="asset-view" data-id="${esc(a.id)}"><span class="txa vat">${I.temple}</span><span class="txm"><b>${esc(a.name)}</b><small>${esc([a.group, a.place, a.keeper && 'Trông giữ: ' + a.keeper].filter(Boolean).join(' · '))}</small></span><span class="txv">${a.value ? vndS(a.value) : ''}</span></button>`).join('') || '<p class="muted">Chưa ghi hiện vật nào: đất hương hoả, từ đường, đồ thờ, sắc phong…</p>'}<p class="note">Giá trị hiện vật là giá trị ghi sổ do họ thống nhất, dùng để theo dõi tài sản chung, không phải giá thị trường.</p></section>`;
+  } else {
+    const cs = CT('camp').slice().sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0) || (a.status === 'closed') - (b.status === 'closed') || (b.at || 0) - (a.at || 0));
+    h += cs.map(campCard).join('') || '<section class="card"><p class="muted">Chưa có chiến dịch quyên góp nào. Ví dụ: trùng tu từ đường, xây mộ tổ, khuyến học.</p></section>';
+  }
+  const accts = CT('acct'), mgrs = CT('mgr');
+  if (accts.length) h += `<section class="card"><div class="sec-h"><h2>Ủng hộ quỹ họ</h2></div><p class="small muted" style="margin-top:0">Mở app ngân hàng, chọn quét mã QR. Ghi rõ họ tên trong nội dung để thủ quỹ vào sổ.</p>${accts.sort((a, b) => (b.def ? 1 : 0) - (a.def ? 1 : 0)).map((a) => acctCard(a, 0, 'Dong gop quy ho')).join('')}</section>`;
+  if (mgrs.length) h += `<section class="card"><div class="sec-h"><h2>Người phụ trách</h2></div>${mgrs.map((m) => `<div class="prow"><span class="txa in">${esc(inits(m.name))}</span><span style="flex:1"><b>${esc(m.name)}</b><br><span class="small muted">${esc(m.role || '')}</span></span>${m.phone ? `<a class="btn ghost" href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Gọi</a>` : ''}</div>`).join('')}</section>`;
+  if (canW()) h += `<button class="btn ghost block" data-act="fund-set">${I.gear} Cài đặt quỹ: tài khoản, người phụ trách, kế hoạch chi</button>`;
+  return h + '</div>';
+}
+function campCard(c) {
+  const r = campRaised(c), pc = c.target ? Math.min(100, Math.round(r / c.target * 100)) : 0, n = new Set(CT('tx').filter((t) => t.dir === 'in' && t.camp === c.id).map((t) => t.anon ? t.id : t.who)).size, dl = daysLeft(c.to);
+  return `<button class="card camp" data-act="camp-view" data-id="${esc(c.id)}"><div class="camp-h"><b>${esc(c.name)}</b>${c.status === 'closed' ? '<span class="pill">Đã đóng</span>' : c.prio ? '<span class="pill gold">☆ Ưu tiên</span>' : ''}</div>${c.desc ? `<p class="camp-d">${esc(c.desc)}</p>` : ''}<div class="camp-v"><b>${vndS(r)}</b>${c.target ? ` <span class="muted">/ ${vndS(c.target)}</span><span class="pc">${pc}%</span>` : ''}</div>${c.target ? `<div class="pbar"><i style="width:${pc}%"></i></div>` : ''}<div class="camp-f"><span>${n} người đã góp</span>${dl != null && c.status !== 'closed' ? `<span>${dl >= 0 ? 'Còn ' + dl + ' ngày' : 'Đã hết hạn'}</span>` : ''}</div></button>`;
+}
+const chipAmt = (name) => `<div class="amts">${[2e5, 5e5, 1e6, 5e6, 2e7].map((v) => `<button type="button" class="chipb" data-act="amt" data-v="${v}" data-n="${name}">${vndS(v)}</button>`).join('')}</div>`;
+function fundNew() { openSheet(`<div class="det"><h2>Ghi sổ</h2><p class="small muted" style="margin-top:0">Chọn loại sổ cần ghi</p><div class="menu">${[['tx-new', I.coin, 'Quỹ tiền', 'Ghi một khoản thu vào hoặc chi ra'], ['asset-new', I.temple, 'Hiện vật', 'Thêm mới hoặc ghi giảm tài sản'], ['camp-new', I.news, 'Chiến dịch', 'Mở, cập nhật hoặc đóng chiến dịch']].map(([a, ic, t, s]) => `<button data-act="${a}"><span class="ic">${ic}</span><span class="tx"><b>${t}</b><span>${s}</span></span><span class="muted">${I.chev}</span></button>`).join('')}</div><p class="note">Chỉ người quản lý gia phả ghi sổ được.</p></div>`); }
+function txForm(pre = {}) {
+  const dir = pre.dir || 'in', camps = CT('camp').filter((c) => c.status !== 'closed'), plans = CT('plan').filter((p) => +p.year === new Date().getFullYear());
+  openSheet(`<form class="det form" data-form="tx" data-dir="${dir}"><h2>Ghi sổ quỹ tiền</h2>
+    <div class="chips3"><label><input type="radio" name="dir" value="in" ${dir === 'in' ? 'checked' : ''}><span>Thu vào</span></label><label><input type="radio" name="dir" value="out" ${dir === 'out' ? 'checked' : ''}><span>Chi ra</span></label></div>
+    <label>Số tiền<input name="amount" inputmode="numeric" required placeholder="0" class="amt-in" value="${pre.amount ? (+pre.amount).toLocaleString('vi-VN') : ''}"></label>${chipAmt('amount')}
+    <label>Ngày ghi sổ<input name="date" type="date" value="${todayISO()}" required></label>
+    <div class="only-in"><div class="fl">Nộp vào</div><div class="chips3 col"><label><input type="radio" name="camp" value="" ${!pre.camp ? 'checked' : ''}><span>Quỹ chung của họ</span></label>${camps.map((c) => `<label><input type="radio" name="camp" value="${esc(c.id)}" ${pre.camp === c.id ? 'checked' : ''}><span>${esc(c.name)} <small class="muted">· chiến dịch</small></span></label>`).join('')}</div>
+      <label>Người nộp<input name="who" list="dlNames" placeholder="Họ tên người đóng góp"></label>
+      <div class="fl">Hình thức</div><div class="chips3"><label><input type="radio" name="method" value="ck" checked><span>Chuyển khoản</span></label><label><input type="radio" name="method" value="tm"><span>Tiền mặt</span></label></div>
+      <label class="chk"><input type="checkbox" name="anon"> Ghi ẩn danh <span class="small muted">(không lưu tên người nộp)</span></label></div>
+    <div class="only-out"><label>Nội dung chi<input name="note" placeholder="Ví dụ: Đặt 12 mâm cỗ giỗ cụ Tổ"></label><label>Người nhận tiền<input name="recv" placeholder="Ví dụ: Tổ nấu cỗ thôn"></label>${plans.length ? `<label>Thuộc hạng mục<select name="plan"><option value="">Không thuộc kế hoạch</option>${plans.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>` : ''}</div>
+    <label>Đính kèm ảnh (phiếu, hoá đơn, không bắt buộc)<input name="img" type="file" accept="image/*"></label>
+    <button class="btn block">Ghi vào sổ</button><p class="note" style="margin-top:4px">Phiếu sẽ có số tự cấp và ghi tên người ghi sổ. Đã vào sổ thì không sửa, không xoá được.</p></form>
+    <datalist id="dlNames">${S.list.filter((p) => p.living !== false).map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`);
+}
+function txView(id) {
+  const t = CT('tx').find((x) => x.id === id); if (!t) return;
+  const camp = t.camp && CT('camp').find((c) => c.id === t.camp), plan = t.plan && CT('plan').find((p) => p.id === t.plan);
+  const rows = [['Loại phiếu', t.dir === 'in' ? 'Thu vào' : 'Chi ra'], ['Ngày ghi sổ', fmtISO(t.date)], t.dir === 'in' ? ['Nộp vào', camp ? camp.name : 'Quỹ chung của họ'] : ['Nội dung', t.note], t.dir === 'in' ? ['Người nộp', whoShow(t)] : ['Người nhận', t.recv], t.dir === 'in' ? ['Hình thức', t.method === 'tm' ? 'Tiền mặt' : 'Chuyển khoản'] : ['Hạng mục', plan && plan.name], ['Người ghi sổ', t.by], ['Thời điểm ghi', t.at ? new Date(t.at).toLocaleString('vi-VN') : '']].filter((r) => r[1]);
+  openSheet(`<div class="det"><div class="rc-h"><h2>${t.dir === 'in' ? 'Đóng góp quỹ họ' : 'Chi quỹ'}</h2><div class="small muted">Phiếu ${esc(t.no || '')}</div><div class="rc-v ${t.dir}">${t.dir === 'in' ? '+' : '−'}${vnd(t.amount)}</div></div><dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${t.img && /^data:image\/jpeg;base64,/.test(t.img) ? `<div class="fl">Đính kèm</div><img class="rc-img" src="${t.img}" alt="Ảnh đính kèm phiếu">` : ''}<p class="note">Phiếu đã vào sổ không sửa được. Cần điều chỉnh thì ghi một phiếu mới để cân bằng lại quỹ.</p></div>`);
+}
+function campForm(c = {}) {
+  openSheet(`<form class="det form" data-form="camp" data-id="${esc(c.id || '')}"><h2>${c.id ? 'Cập nhật chiến dịch' : 'Mở chiến dịch'}</h2>
+    <label>Tên chiến dịch<input name="name" required value="${esc(c.name || '')}" placeholder="Ví dụ: Trùng tu mái từ đường"></label>
+    <label>Mục tiêu quyên góp<input name="target" inputmode="numeric" class="amt-in" value="${c.target ? (+c.target).toLocaleString('vi-VN') : ''}" placeholder="0"></label>${chipAmt('target')}
+    <div class="two"><label>Từ ngày<input type="date" name="from" value="${esc(c.from || todayISO())}"></label><label>Đến ngày<input type="date" name="to" value="${esc(c.to || '')}"></label></div>
+    <label>Mô tả gửi con cháu<textarea name="desc" rows="4">${esc(c.desc || '')}</textarea></label>
+    <label class="chk"><input type="checkbox" name="board" ${c.board !== false ? 'checked' : ''}> Hiện bảng công đức</label>
+    <label class="chk"><input type="checkbox" name="prio" ${c.prio ? 'checked' : ''}> Đánh dấu ưu tiên</label>
+    ${c.id ? `<label class="chk"><input type="checkbox" name="closed" ${c.status === 'closed' ? 'checked' : ''}> Đã đóng chiến dịch</label>` : ''}
+    <button class="btn block">${c.id ? 'Lưu' : 'Mở chiến dịch'}</button></form>`);
+}
+function campView(id) {
+  const c = CT('camp').find((x) => x.id === id); if (!c) return;
+  const tx = CT('tx').filter((t) => t.dir === 'in' && t.camp === c.id), r = campRaised(c), pc = c.target ? Math.min(100, Math.round(r / c.target * 100)) : 0, dl = daysLeft(c.to);
+  const by = {}; tx.forEach((t) => { const k = t.anon ? 'Ẩn danh' : t.who || 'Không ghi tên'; by[k] = (by[k] || 0) + (+t.amount || 0); });
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]);
+  const acct = CT('acct').find((a) => a.def) || CT('acct')[0];
+  openSheet(`<div class="det"><h2>${esc(c.name)}</h2><div class="small muted">${c.status === 'closed' ? 'Đã đóng' : 'Chiến dịch đang kêu gọi'}</div>
+    <section class="card"><div class="camp-v"><b>${vndS(r)}</b>${c.target ? ` <span class="muted">/ ${vndS(c.target)}</span><span class="pc">${pc}%</span>` : ''}</div>${c.target ? `<div class="pbar"><i style="width:${pc}%"></i></div>` : ''}</section>
+    ${c.desc ? `<p style="white-space:pre-line">${esc(c.desc)}</p>` : ''}
+    <dl class="facts"><dt>Trạng thái</dt><dd>${c.status === 'closed' ? 'Đã đóng' : 'Đang mở'}</dd>${c.from || c.to ? `<dt>Thời hạn</dt><dd>${esc(fmtISO(c.from))} → ${esc(fmtISO(c.to))}${dl != null && dl >= 0 && c.status !== 'closed' ? ' (còn ' + dl + ' ngày)' : ''}</dd>` : ''}<dt>Số người góp</dt><dd>${top.length} người</dd></dl>
+    ${c.board !== false && top.length ? `<h3 class="small muted">Công đức</h3>${top.slice(0, 30).map(([n, v], i) => `<div class="prow"><span class="rk r${i + 1}">${i + 1}</span><span style="flex:1"><b>${esc(n)}</b></span><b>${vndS(v)}</b></div>`).join('')}` : ''}
+    ${acct && c.status !== 'closed' ? `<h3 class="small muted">Góp qua chuyển khoản</h3>${acctCard(acct, 0, c.name)}` : ''}
+    ${canW() ? `<div class="acts2"><button class="btn" data-act="tx-new" data-camp="${esc(c.id)}">Ghi khoản góp</button><button class="btn ghost" data-act="camp-edit" data-id="${esc(c.id)}">Cập nhật, đóng</button></div>` : ''}</div>`);
+  fillQr();
+}
+function assetForm(a = {}) {
+  const g = a.group && !GROUPS.includes(a.group) ? 'khac' : a.group || GROUPS[2];
+  openSheet(`<form class="det form" data-form="asset" data-id="${esc(a.id || '')}"><h2>${a.id ? 'Sửa hiện vật' : 'Ghi sổ hiện vật'}</h2>
+    <label>Tên hiện vật<input name="name" required value="${esc(a.name || '')}" placeholder="Ví dụ: Bộ hoành phi câu đối gian giữa"></label>
+    <div class="fl">Nhóm tài sản</div><div class="chips3 col">${GROUPS.map((x) => `<label><input type="radio" name="group" value="${esc(x)}" ${g === x ? 'checked' : ''}><span>${esc(x)}</span></label>`).join('')}<label><input type="radio" name="group" value="khac" ${g === 'khac' ? 'checked' : ''}><span>Khác…</span></label></div>
+    <label>Tên nhóm khác<input name="group2" value="${esc(g === 'khac' ? a.group : '')}" placeholder="Nếu chọn Khác"></label>
+    <label>Giá trị ghi sổ<input name="value" inputmode="numeric" class="amt-in" value="${a.value ? (+a.value).toLocaleString('vi-VN') : ''}" placeholder="0"></label>
+    <div class="two"><label>Số lượng<input name="qty" inputmode="numeric" value="${esc(a.qty || '1')}"></label><label>Đơn vị<input name="unit" value="${esc(a.unit || '')}" placeholder="bộ, cái, m²"></label></div>
+    <label>Nơi lưu giữ<input name="place" value="${esc(a.place || '')}"></label><label>Người trông giữ<input name="keeper" value="${esc(a.keeper || '')}"></label>
+    <label>Nguồn gốc<input name="origin" value="${esc(a.origin || '')}" placeholder="Ví dụ: Con cháu công đức năm 2015"></label><label>Tình trạng giấy tờ<input name="paper" value="${esc(a.paper || '')}"></label>
+    ${a.id ? `<label class="chk"><input type="checkbox" name="gone" ${a.status === 'gone' ? 'checked' : ''}> Ghi giảm (không còn, đã thanh lý)</label>` : ''}
+    <button class="btn block">Lưu</button></form>`);
+}
+function assetView(id) {
+  const a = CT('asset').find((x) => x.id === id); if (!a) return;
+  const rows = [['Nhóm tài sản', a.group], ['Giá trị ghi sổ', a.value ? vnd(a.value) : ''], ['Số lượng', [a.qty, a.unit].filter(Boolean).join(' ')], ['Nơi lưu giữ', a.place], ['Người trông giữ', a.keeper], ['Nguồn gốc', a.origin], ['Tình trạng giấy tờ', a.paper], ['Người ghi', a.by]].filter((r) => r[1]);
+  openSheet(`<div class="det"><h2>${esc(a.name)}</h2><dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${canW() ? `<div class="acts2"><button class="btn ghost" data-act="asset-edit" data-id="${esc(a.id)}">Sửa</button></div>` : ''}</div>`);
+}
+function fundSet() {
+  const accts = CT('acct'), mgrs = CT('mgr'), yr = new Date().getFullYear(), plans = CT('plan').filter((p) => +p.year === yr);
+  const del = (id) => `<button class="link" data-act="ct-del" data-id="${esc(id)}">Xoá</button>`;
+  openSheet(`<div class="det"><h2>Cài đặt quỹ họ</h2>
+    <h3 class="small muted">Tài khoản nhận tiền</h3>${accts.map((a) => `<div class="prow"><span style="flex:1"><b>${esc(bankName(a.bank))} · ${esc(a.acc)}</b><br><span class="small muted">${esc(a.holder || '')}${a.def ? ' · mặc định' : ''}</span></span>${del(a.id)}</div>`).join('')}
+    <form class="form" style="padding:0" data-form="acct"><label>Ngân hàng<select name="bank">${BANKS.map(([b, n]) => `<option value="${b}">${n}</option>`).join('')}</select></label><label>Số tài khoản<input name="acc" inputmode="numeric" required></label><label>Chủ tài khoản<input name="holder" placeholder="VD: QUY HO PHAM VAN"></label><label>Dùng cho<input name="useFor" placeholder="Quỹ chung, chiến dịch trùng tu…"></label><label class="chk"><input type="checkbox" name="def" ${accts.length ? '' : 'checked'}> Đặt làm tài khoản mặc định</label><button class="btn ghost block">+ Thêm tài khoản</button></form>
+    <p class="note">Mã VietQR được tạo ngay trên máy từ tài khoản này, quét bằng app ngân hàng nào cũng được.</p>
+    <h3 class="small muted">Người phụ trách</h3>${mgrs.map((m) => `<div class="prow"><span style="flex:1"><b>${esc(m.name)}</b><br><span class="small muted">${esc(m.role || '')}</span></span>${del(m.id)}</div>`).join('')}
+    <form class="form" style="padding:0" data-form="mgr"><div class="two"><label>Họ tên<input name="name" required list="dlNames2"></label><label>Vai trò<input name="role" placeholder="Trưởng họ, Thủ quỹ"></label></div><label>Điện thoại<input name="phone" inputmode="tel"></label><button class="btn ghost block">+ Thêm người phụ trách</button></form>
+    <h3 class="small muted">Kế hoạch chi năm ${yr}</h3>${plans.map((p) => `<div class="prow"><span style="flex:1"><b>${esc(p.name)}</b><br><span class="small muted">Kế hoạch ${vndS(p.budget)}</span></span>${del(p.id)}</div>`).join('')}
+    <form class="form" style="padding:0" data-form="plan"><div class="two"><label>Hạng mục<input name="name" required placeholder="Giỗ Tổ & lễ tiết"></label><label>Kế hoạch<input name="budget" inputmode="numeric" class="amt-in" placeholder="30.000.000"></label></div><button class="btn ghost block">+ Thêm hạng mục chi</button></form>
+    <datalist id="dlNames2">${S.list.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist></div>`);
+}
+function fundPdfBlocks() {
+  const F = fundData(), now = new Date();
+  const blocks = [{ html: `<div class="rp-title">Sổ quỹ công khai</div><h2 class="pg-h">${esc(familyTitle())}</h2><p class="pg-note">Lập ngày ${now.toLocaleDateString('vi-VN')}</p>` }];
+  blocks.push({ html: `<table class="rp-t"><tr><th>Quỹ tiền hiện có</th><td><b>${vnd(F.bal)}</b></td></tr><tr><th>Tổng thu</th><td>${vnd(F.tx.filter((t) => t.dir === 'in').reduce((s, t) => s + (+t.amount || 0), 0))}</td></tr><tr><th>Tổng chi</th><td>${vnd(F.tx.filter((t) => t.dir === 'out').reduce((s, t) => s + (+t.amount || 0), 0))}</td></tr><tr><th>Hiện vật (giá trị ghi sổ)</th><td>${vnd(F.av)}</td></tr></table>` });
+  blocks.push({ head: true, html: '<h3 class="pg-sub">Chi tiết thu chi</h3>' });
+  const asc = F.tx.slice().reverse(); let run = 0;
+  for (let i = 0; i < asc.length; i += 14) {
+    const part = asc.slice(i, i + 14);
+    blocks.push({ html: `<table class="rp-t fund-t"><tr><th>Ngày</th><th>Số phiếu</th><th>Nội dung</th><th style="text-align:right">Thu</th><th style="text-align:right">Chi</th><th style="text-align:right">Tồn</th></tr>${part.map((t) => { run += (t.dir === 'in' ? 1 : -1) * (+t.amount || 0); const camp = t.camp && CT('camp').find((c) => c.id === t.camp); return `<tr><td>${esc(fmtISO(t.date))}</td><td>${esc(t.no || '')}</td><td>${esc(t.dir === 'in' ? (whoShow(t) || 'Đóng góp') + (camp ? ' · ' + camp.name : '') : (t.note || '') + (t.recv ? ' · ' + t.recv : ''))}</td><td style="text-align:right">${t.dir === 'in' ? vnd(t.amount) : ''}</td><td style="text-align:right">${t.dir === 'out' ? vnd(t.amount) : ''}</td><td style="text-align:right">${vnd(run)}</td></tr>`; }).join('')}</table>` });
+  }
+  if (F.assets.length) { blocks.push({ head: true, html: '<h3 class="pg-sub">Hiện vật</h3>' }); blocks.push({ html: `<table class="rp-t fund-t"><tr><th>Tên</th><th>Nhóm</th><th>Nơi giữ</th><th style="text-align:right">Giá trị</th></tr>${F.assets.map((a) => `<tr><td>${esc(a.name)}</td><td>${esc(a.group || '')}</td><td>${esc(a.place || '')}</td><td style="text-align:right">${a.value ? vnd(a.value) : ''}</td></tr>`).join('')}</table>` }); }
+  return blocks;
+}
+
+/* ---------- Sự kiện: can chi, dải tuần, sự kiện của họ ---------- */
+const CAN10 = ['Giáp', 'Ất', 'Bính', 'Đinh', 'Mậu', 'Kỷ', 'Canh', 'Tân', 'Nhâm', 'Quý'], CHI12 = ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'];
+function canChiNow(dt = new Date()) {
+  const jd = Math.floor(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()) / DAY) + 2440588;
+  const l = Core.solar2lunar(dt.getDate(), dt.getMonth() + 1, dt.getFullYear());
+  const dc = (jd + 9) % 10, hc = Math.floor((dt.getHours() + 1) / 2) % 12;
+  return { l, gio: CAN10[(dc * 2 + hc) % 10] + ' ' + CHI12[hc], ngay: CAN10[dc] + ' ' + CHI12[(jd + 1) % 12], thang: CAN10[(l.y * 12 + l.m + 3) % 10] + ' ' + CHI12[(l.m + 1) % 12], nam: Core.canChi(l.y) };
+}
+function nextOf(ev, from = new Date()) {
+  const t0 = d0(from);
+  if (ev.cal === 'lunar') { const ly = Core.solar2lunar(t0.getDate(), t0.getMonth() + 1, t0.getFullYear()).y; for (const y of [ly - 1, ly, ly + 1]) { const s = Core.lunar2solar(+ev.ld, +ev.lm, y, 0); const d = new Date(s[2], s[1] - 1, s[0]); if (d >= t0) return d; } return null; }
+  const d = isoD(ev.date); if (!d) return null;
+  if (ev.yearly) { let n = new Date(t0.getFullYear(), d.getMonth(), d.getDate()); if (n < t0) n = new Date(t0.getFullYear() + 1, d.getMonth(), d.getDate()); return n; }
+  return d >= t0 ? d : null;
+}
+function upcomingEvents(days = 90) { const now = new Date(); return CT('event').map((e) => ({ e, d: nextOf(e, now) })).filter((x) => x.d && (x.d - d0(now)) / DAY <= days).sort((a, b) => a.d - b.d); }
+function sukienHead() {
+  const now = new Date(), c = canChiNow(now), off = S.wkOff || 0;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + off * 7);
+  const evDays = new Set(upcomingEvents(400).map((x) => d0(x.d).getTime()));
+  const gioDays = new Set((S._ev || []).filter((e) => e.kind === 'gio').map((e) => d0(e.date).getTime()));
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), l = Core.solar2lunar(d.getDate(), d.getMonth() + 1, d.getFullYear()), t = d0(d).getTime(); return `<div class="wk-d ${t === d0(now).getTime() ? 'on' : ''} ${l.d === 1 || l.d === 15 ? 'ram' : ''}"><b>${d.getDate()}</b><small>${l.d === 1 ? l.d + '/' + l.m : l.d}</small>${evDays.has(t) || gioDays.has(t) ? '<i></i>' : ''}</div>`; }).join('');
+  return `<section class="cc"><div class="cc-g"><div><span>Giờ</span><b>${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}</b><small>${c.gio}</small></div><div><span>Ngày</span><b>${c.l.d}</b><small>${c.ngay}</small></div><div><span>Tháng</span><b>${c.l.m}${c.l.leap ? 'n' : ''}</b><small>${c.thang}</small></div><div><span>Năm</span><b>${c.l.y}</b><small>${c.nam}</small></div></div></section>
+    <section class="card wk"><div class="wk-h"><button class="ib2" data-act="wk" data-v="-1" aria-label="Tuần trước">‹</button><b>${String(start.getMonth() + 1).padStart(2, '0')} / ${start.getFullYear()}</b><button class="ib2" data-act="wk" data-v="1" aria-label="Tuần sau">›</button></div><div class="wk-r">${['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'].map((x) => `<span>${x}</span>`).join('')}</div><div class="wk-r">${days}</div></section>`;
+}
+function eventsCard() {
+  const up = upcomingEvents(365);
+  return `<section class="card"><div class="sec-h"><h2>Sự kiện dòng họ</h2>${canW() ? '<button class="link" data-act="ev-new">+ Tạo sự kiện</button>' : ''}</div>${up.map(({ e, d }) => { const dd = Math.round((d - d0(new Date())) / DAY); return `<button class="evr k-su" data-act="ev-view" data-id="${esc(e.id)}"><span class="evd"><b>${d.getDate()}/${d.getMonth() + 1}</b><small>${dd === 0 ? 'hôm nay' : dd === 1 ? 'ngày mai' : 'còn ' + dd + ' ngày'}</small></span><span class="evt"><b>${esc(e.title)}</b><small>${esc([e.time, e.place, e.cal === 'lunar' ? 'ngày ' + e.ld + '/' + e.lm + ' âm lịch' : ''].filter(Boolean).join(' · '))}</small></span></button>`; }).join('') || '<p class="muted small">Chưa có sự kiện: họp họ, giỗ tổ, cưới hỏi, mừng thọ, khánh thành…</p>'}</section>`;
+}
+function evForm(e = {}) {
+  openSheet(`<form class="det form" data-form="event" data-id="${esc(e.id || '')}"><h2>${e.id ? 'Sửa sự kiện' : 'Tạo sự kiện'}</h2>
+    <label>Tên sự kiện<input name="title" required value="${esc(e.title || '')}" placeholder="Ví dụ: Họp họ cuối năm"></label>
+    <div class="chips3"><label><input type="radio" name="cal" value="solar" ${e.cal !== 'lunar' ? 'checked' : ''}><span>Theo dương lịch</span></label><label><input type="radio" name="cal" value="lunar" ${e.cal === 'lunar' ? 'checked' : ''}><span>Âm lịch, lặp hằng năm</span></label></div>
+    <label>Ngày (dương lịch)<input type="date" name="date" value="${esc(e.date || todayISO())}"></label><label class="chk"><input type="checkbox" name="yearly" ${e.yearly ? 'checked' : ''}> Lặp lại hằng năm (dương lịch)</label>
+    <div class="two"><label>Ngày âm<input name="ld" inputmode="numeric" value="${esc(e.ld || '')}" placeholder="10"></label><label>Tháng âm<input name="lm" inputmode="numeric" value="${esc(e.lm || '')}" placeholder="3"></label></div>
+    <div class="two"><label>Giờ<input name="time" value="${esc(e.time || '')}" placeholder="8:00"></label><label>Địa điểm<input name="place" value="${esc(e.place || '')}" placeholder="Nhà thờ họ"></label></div>
+    <label>Ghi chú<textarea name="note" rows="3">${esc(e.note || '')}</textarea></label>
+    <button class="btn block">Lưu</button>${e.id ? `<button type="button" class="btn ghost block" data-act="ct-del" data-id="${esc(e.id)}">Xoá sự kiện</button>` : ''}</form>`);
+}
+function evView(id) {
+  const e = CT('event').find((x) => x.id === id); if (!e) return; const d = nextOf(e);
+  openSheet(`<div class="det"><h2>${esc(e.title)}</h2><dl class="facts">${d ? `<dt>Ngày</dt><dd>${WD[d.getDay()]} ${fmtD(d)}${e.cal === 'lunar' ? ' (' + e.ld + '/' + e.lm + ' âm lịch)' : ''}</dd>` : ''}${e.time ? `<dt>Giờ</dt><dd>${esc(e.time)}</dd>` : ''}${e.place ? `<dt>Địa điểm</dt><dd>${esc(e.place)}</dd>` : ''}${e.note ? `<dt>Ghi chú</dt><dd style="white-space:pre-line">${esc(e.note)}</dd>` : ''}</dl>${canW() ? `<div class="acts2"><button class="btn ghost" data-act="ev-edit" data-id="${esc(e.id)}">Sửa</button></div>` : ''}</div>`);
+}
+
+/* ---------- Phả ký ---------- */
+function phaKy() { const d = (S.content || []).find((x) => x.id === 'history'); return (d && d.sections) || []; }
+function vPhaKy() {
+  const secs = phaKy();
+  let h = bar('Phả ký – lịch sử dòng họ', 'more') + '<div class="wrap pad">';
+  h += secs.length ? secs.map((s) => `<section class="card pk"><h2>${esc(s.t)}</h2><div class="pk-b">${esc(s.b).replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>').replace(/^/, '<p>') + '</p>'}</div></section>`).join('') : '<section class="card"><p class="muted">Chưa có phả ký. Phả ký ghi nguồn gốc dòng họ, công đức tiền nhân, hương ước, gia huấn… để con cháu đời sau biết.</p></section>';
+  if (canW()) h += `<button class="btn block" data-act="pk-edit">${secs.length ? 'Sửa phả ký' : 'Viết phả ký'}</button>`;
+  return h + '</div>';
+}
+function pkForm() {
+  const secs = phaKy().length ? phaKy() : [{ t: 'Nguồn gốc dòng họ', b: '' }, { t: 'Công đức tiền nhân', b: '' }, { t: 'Gia huấn, hương ước', b: '' }];
+  openSheet(`<form class="det form" data-form="phaky"><h2>Phả ký</h2><p class="small muted" style="margin-top:0">Mỗi mục một tiêu đề và nội dung. Để trống tiêu đề để xoá mục.</p>${secs.concat([{ t: '', b: '' }]).map((s, i) => `<fieldset class="pkf"><label>Tiêu đề mục ${i + 1}<input name="t${i}" value="${esc(s.t)}"></label><label>Nội dung<textarea name="b${i}" rows="6">${esc(s.b)}</textarea></label></fieldset>`).join('')}<input type="hidden" name="n" value="${secs.length + 1}"><button class="btn block">Lưu phả ký</button></form>`);
+}
+
+/* ---------- Bảng tin ---------- */
+function vBangTin() {
+  const ps = CT('post').slice().sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.at || 0) - (a.at || 0));
+  let h = bar('Bảng tin dòng họ', 'more') + '<div class="wrap pad">';
+  if (canW()) h += `<button class="btn block" data-act="post-new">+ Đăng tin</button>`;
+  h += ps.map((p) => `<section class="card post ${p.pin ? 'pin' : ''}"><div class="post-h">${p.pin ? '<span class="pill gold">📌 Ghim</span>' : ''}<span class="small muted">${esc(new Date(p.at || 0).toLocaleDateString('vi-VN'))}${p.by ? ' · ' + esc(p.by) : ''}</span></div><h2>${esc(p.title)}</h2>${p.body ? `<p style="white-space:pre-line">${esc(p.body)}</p>` : ''}${canW() ? `<div class="acts2"><button class="link" data-act="post-edit" data-id="${esc(p.id)}">Sửa</button><button class="link" data-act="ct-del" data-id="${esc(p.id)}">Xoá</button></div>` : ''}</section>`).join('') || '<section class="card"><p class="muted">Chưa có tin nào. Đăng thông báo họp họ, tin hiếu hỉ, khen thưởng con cháu học giỏi…</p></section>';
+  return h + '</div>';
+}
+function postForm(p = {}) { openSheet(`<form class="det form" data-form="post" data-id="${esc(p.id || '')}"><h2>${p.id ? 'Sửa tin' : 'Đăng tin'}</h2><label>Tiêu đề<input name="title" required value="${esc(p.title || '')}"></label><label>Nội dung<textarea name="body" rows="7">${esc(p.body || '')}</textarea></label><label class="chk"><input type="checkbox" name="pin" ${p.pin ? 'checked' : ''}> Ghim lên đầu và hiện ở trang chủ</label><button class="btn block">Lưu</button></form>`); }
+
+/* ---------- Tư liệu ---------- */
+function vTuLieu() {
+  const tab = S.tlTab || 'anh', al = (S.settings.albums || []).filter((a) => safeUrl(a.url));
+  let h = bar('Tư liệu', 'more') + `<div class="wrap pad"><div class="seg" role="group" aria-label="Loại tư liệu"><button data-act="tl-tab" data-v="anh" aria-pressed="${tab === 'anh'}">Ảnh</button><button data-act="tl-tab" data-v="vb" aria-pressed="${tab === 'vb'}">Văn bản</button><button data-act="tl-tab" data-v="link" aria-pressed="${tab === 'link'}">Đường dẫn</button></div>`;
+  if (tab === 'anh') h += `<section class="card" style="padding:4px 14px">${al.map(albumRow).join('') || '<p class="muted">Chưa có album.</p>'}</section>${hdrPhotos().length ? `<div class="tl-g">${hdrPhotos().map((u) => `<img src="${u}" alt="Ảnh nhà thờ họ">`).join('')}</div>` : ''}${canW() ? '<button class="btn ghost block" data-act="go" data-v="album">Quản lý album</button>' : ''}`;
+  else if (tab === 'vb') { const ds = CT('doc').slice().sort((a, b) => (b.at || 0) - (a.at || 0)); h += `<section class="card" style="padding:4px 14px">${ds.map((d) => `<button class="prow" data-act="doc-view" data-id="${esc(d.id)}"><span class="ic">${I.doc}</span><span style="flex:1"><b>${esc(d.title)}</b><br><span class="small muted">${esc((d.body || '').slice(0, 60))}</span></span></button>`).join('') || '<p class="muted">Chưa có văn bản: văn tế, sắc phong (bản dịch), hương ước, biên bản họp họ…</p>'}</section>${canW() ? '<button class="btn block" data-act="doc-new">+ Thêm văn bản</button>' : ''}`; }
+  else { const ls2 = CT('link').slice().sort((a, b) => (b.at || 0) - (a.at || 0)); h += `<section class="card" style="padding:4px 14px">${ls2.filter((l) => safeUrl(l.url)).map((l) => `<div class="prow"><span class="ic">${/youtu/.test(l.url) ? '▶' : '🔗'}</span><a style="flex:1" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener"><b>${esc(l.title)}</b><br><span class="small muted">${esc(l.url.replace(/^https?:\/\//, '').slice(0, 48))}</span></a>${canW() ? `<button class="link" data-act="ct-del" data-id="${esc(l.id)}">Xoá</button>` : ''}</div>`).join('') || '<p class="muted">Chưa có đường dẫn: video YouTube, bài báo, bản đồ mộ tổ…</p>'}</section>${canW() ? `<form class="card form" style="padding:16px" data-form="link"><label>Tên<input name="title" required></label><label>Đường dẫn<input name="url" type="url" required placeholder="https://"></label><button class="btn block">+ Thêm đường dẫn</button></form>` : ''}`; }
+  return h + '</div>';
+}
+function docForm(d = {}) { openSheet(`<form class="det form" data-form="doc" data-id="${esc(d.id || '')}"><h2>${d.id ? 'Sửa văn bản' : 'Thêm văn bản'}</h2><label>Tiêu đề<input name="title" required value="${esc(d.title || '')}"></label><label>Nội dung<textarea name="body" rows="12">${esc(d.body || '')}</textarea></label><button class="btn block">Lưu</button></form>`); }
+function docView(id) { const d = CT('doc').find((x) => x.id === id); if (!d) return; openSheet(`<div class="det"><h2>${esc(d.title)}</h2><div style="white-space:pre-line;line-height:1.6">${esc(d.body || '')}</div>${canW() ? `<div class="acts2"><button class="btn ghost" data-act="doc-edit" data-id="${esc(d.id)}">Sửa</button><button class="btn ghost" data-act="ct-del" data-id="${esc(d.id)}">Xoá</button></div>` : ''}</div>`); }
+
+/* ---------- Danh bạ ---------- */
+function vDanhBa() {
+  const q = (S.dbq || '').trim();
+  const me = S.xA && P(S.xA), R = me ? relativesOf(me.id) : null, call = {};
+  if (R) [...R.giadinh, ...R.noi, ...R.ngoai, ...R.vochong, ...(R.xa || [])].forEach((x) => { call[x.p.id] = x.r.call; });
+  const L = S.list.filter((p) => p.living !== false && (p.phone || p.addr) && (!q || Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q))).sort((a, b) => (call[b.id] ? 1 : 0) - (call[a.id] ? 1 : 0) || (S.M.gen[a.id] || 99) - (S.M.gen[b.id] || 99) || a.name.localeCompare(b.name, 'vi'));
+  let h = bar('Danh bạ họ hàng', 'more') + `<div class="wrap pad"><label class="search">${I.search}<input id="dbq" type="search" placeholder="Tìm theo tên" value="${esc(S.dbq || '')}" autocomplete="off"></label><section class="card" style="padding:4px 14px">`;
+  h += L.map((p) => { const ph = p.phone && !hidden(p) ? p.phone.replace(/[^\d+]/g, '') : ''; return `<div class="prow">${avatar(p, 'sm')}<button class="link" style="flex:1;text-align:left;color:inherit" data-act="person" data-id="${esc(p.id)}"><b>${esc(dn(p))}</b>${call[p.id] ? ` <span class="callb">${esc(call[p.id])}</span>` : ''}<br><span class="small muted">${esc([ph && p.phone, !hidden(p) && p.addr].filter(Boolean).join(' · '))}</span></button>${ph ? `<a class="ib2" href="tel:${esc(ph)}" aria-label="Gọi ${esc(p.name)}">${I.phone}</a><a class="ib2 zl" href="https://zalo.me/${esc(ph.replace(/^\+84/, '0'))}" target="_blank" rel="noopener" aria-label="Zalo ${esc(p.name)}">Zalo</a>` : ''}</div>`; }).join('') || '<p class="muted">Chưa có ai ghi số điện thoại hoặc địa chỉ. Thêm ở mục Sửa thông tin của từng người.</p>';
+  return h + '</section><p class="small muted">Số điện thoại chỉ ghi khi người đó đồng ý. Người xem có thể bấm để gọi hoặc nhắn Zalo.</p></div>';
+}
+
+/* ---------- Mã QR chia sẻ ---------- */
+function qrShare() { const url = location.origin + location.pathname; openSheet(`<div class="det" style="text-align:center"><h2>Mã QR gia phả</h2><p class="small muted">Họ hàng mở camera điện thoại, quét mã để vào gia phả.</p><div class="qrbig" data-qr="${esc(url)}"></div><p class="mono small">${esc(url)}</p><div class="acts2" style="justify-content:center"><button class="btn" data-act="copy" data-v="${esc(url)}">Chép đường link</button><button class="btn ghost" data-act="invite">Gửi link</button></div></div>`); fillQr(); }
+
+/* ---------- Trang chủ: lối tắt, tin ghim, chiến dịch ---------- */
+function homeExtras() {
+  const tiles = [['go:phaky', I.book, 'Phả ký', 'Lịch sử dòng họ'], ['go:gio', I.event, 'Sự kiện', 'Giỗ, lễ, họp họ'], ['go:bangtin', I.news, 'Bảng tin', 'Thông báo, hiếu hỉ'], ['go:quy', I.coin, 'Quỹ họ', 'Thu chi, công đức'], ['go:tulieu', I.photo, 'Tư liệu', 'Ảnh, văn bản, video'], ['go:danhba', I.phone, 'Danh bạ', 'Điện thoại, địa chỉ']];
+  let h = `<section class="tiles">${tiles.map(([a, ic, t, s]) => `<button class="tl2" data-act="${a}"><span class="ic">${ic}</span><b>${t}</b><small>${s}</small></button>`).join('')}</section>`;
+  const pin = CT('post').filter((p) => p.pin).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+  if (pin) h += `<button class="card post pin" data-act="go" data-v="bangtin" style="text-align:left;width:100%;border:0"><span class="pill gold">📌 Thông báo</span><h2 style="margin:6px 0 4px">${esc(pin.title)}</h2>${pin.body ? `<p class="small" style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(pin.body)}</p>` : ''}</button>`;
+  const camp = CT('camp').filter((c) => c.status !== 'closed').sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0))[0];
+  if (camp) h += campCard(camp);
+  const ev = upcomingEvents(30)[0];
+  if (ev) h += `<button class="banner" style="border:0;width:100%;text-align:left;color:inherit" data-act="ev-view" data-id="${esc(ev.e.id)}"><span style="font-size:1.3rem" aria-hidden="true">📅</span><span style="flex:1"><b>${esc(ev.e.title)}</b><br><span class="small muted">${WD[ev.d.getDay()]} ${fmtD(ev.d)}${ev.e.place ? ' · ' + esc(ev.e.place) : ''}</span></span></button>`;
+  return h;
+}
+/* ---------- Giờ hoàng đạo, mệnh nạp âm ---------- */
+const HD_GIO = { 0: [0, 1, 3, 6, 8, 9], 6: [0, 1, 3, 6, 8, 9], 1: [2, 3, 5, 8, 10, 11], 7: [2, 3, 5, 8, 10, 11], 2: [0, 1, 4, 5, 7, 10], 8: [0, 1, 4, 5, 7, 10], 3: [0, 2, 3, 6, 7, 9], 9: [0, 2, 3, 6, 7, 9], 4: [2, 4, 5, 8, 9, 11], 10: [2, 4, 5, 8, 9, 11], 5: [1, 4, 6, 7, 10, 11], 11: [1, 4, 6, 7, 10, 11] };
+function gioHoangDao(dt = new Date()) { const jd = Math.floor(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()) / DAY) + 2440588, dchi = (jd + 1) % 12; return HD_GIO[dchi].map((c) => { const s = (c * 2 + 23) % 24, e = (s + 2) % 24; return CHI12[c] + ' (' + s + '–' + e + 'h)'; }); }
+const NAPAM = ['Hải Trung Kim', 'Lư Trung Hỏa', 'Đại Lâm Mộc', 'Lộ Bàng Thổ', 'Kiếm Phong Kim', 'Sơn Đầu Hỏa', 'Giản Hạ Thủy', 'Thành Đầu Thổ', 'Bạch Lạp Kim', 'Dương Liễu Mộc', 'Tuyền Trung Thủy', 'Ốc Thượng Thổ', 'Tích Lịch Hỏa', 'Tùng Bách Mộc', 'Trường Lưu Thủy', 'Sa Trung Kim', 'Sơn Hạ Hỏa', 'Bình Địa Mộc', 'Bích Thượng Thổ', 'Kim Bạch Kim', 'Phú Đăng Hỏa', 'Thiên Hà Thủy', 'Đại Trạch Thổ', 'Thoa Xuyến Kim', 'Tang Đố Mộc', 'Đại Khê Thủy', 'Sa Trung Thổ', 'Thiên Thượng Hỏa', 'Thạch Lựu Mộc', 'Đại Hải Thủy'];
+function tuoiMenh(p) {
+  const b = p.birth; if (!b || !b.y || b.approx) return '';
+  let y = b.y; if (b.d && b.m) y = Core.solar2lunar(b.d, b.m, b.y).y; else if (b.m && b.m <= 1) return '';
+  return 'Tuổi ' + Core.canChi(y) + ' · mệnh ' + NAPAM[Math.floor((((y - 4) % 60) + 60) % 60 / 2)] + (b.d && b.m ? '' : ' (tính theo năm sinh)');
+}
+
 /* ---------- In ---------- */
 const H2C = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
 const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
@@ -852,6 +1158,7 @@ function bookFor(o) {
     return { blocks, title: 'Gia đình ' + p.name, file: 'gia-dinh-' + Core.fold(p.name).replace(/[^a-z0-9]+/g, '-') + '.pdf' };
   }
   const blocks = [{ cover: true, html: `<div class="pcover"><div class="pcv-in"><div class="pcv-han">范族家譜</div><div class="pcv-t">${esc(familyTitle())}</div><div class="pcv-s">Uống nước nhớ nguồn</div><div class="pcv-m">${esc(cscopeName(sc))} · ${M.maxGen} đời</div><div class="pcv-d">Lập ngày ${new Date().toLocaleDateString('vi-VN')}</div></div></div>` }];
+  const pk = phaKy(); if (pk.length) { blocks.push({ head: true, brk: true, html: '<h2 class="pg-h">Phả ký</h2>' }); pk.forEach((x) => blocks.push({ html: `<h3 class="pg-sub">${esc(x.t)}</h3><div class="bk-l" style="font-size:14px;white-space:pre-line">${esc(x.b)}</div>` })); }
   const by = {}; S.list.forEach((p) => { const g = M.gen[p.id]; if (g && M.blood.has(p.id)) (by[g] = by[g] || []).push(p); });
   for (let g = 1; g <= M.maxGen; g++) { const L = by[g] || []; if (!L.length) continue; blocks.push({ head: true, brk: true, html: `<h2 class="pg-h">Đời thứ ${Core.roman(g)}</h2><p class="pg-note">${L.length} người</p>` }); L.forEach((p) => blocks.push({ html: bookCard(p, sc) })); }
   if (sc === 'all') {
@@ -1029,7 +1336,8 @@ function vGio() {
   const gl = gioList();
   const recent = S.list.filter((p) => tangMilestones(p).some((e) => e.date >= d0(now)));
   const unknown = S.list.filter((p) => !p.living && !Core.lunarOfDeath(p));
-  let h = bar('Lịch âm, lễ và giỗ') + `<div class="wrap pad"><section class="card" style="background:var(--head);color:var(--hink)"><div class="small" style="opacity:.85">Hôm nay · ${WD[now.getDay()]} ${fmtD(now)}</div><div class="serif" style="font-size:1.3rem;font-weight:700">Ngày ${tl.d} tháng ${esc(Core.thangTen(tl.m))}${tl.leap ? ' (nhuận)' : ''}</div><div class="small" style="opacity:.85">Năm ${esc(Core.canChi(tl.y))}</div></section>`;
+  let h = bar('Sự kiện, lịch âm') + `<div class="wrap pad">${sukienHead()}<section class="card hd"><div class="sec-h"><h2>Giờ hoàng đạo hôm nay</h2></div><div class="chips2">${gioHoangDao().map((g) => `<span class="pill">${g}</span>`).join('')}</div><p class="small muted" style="margin:6px 0 0">Giờ tốt theo lịch truyền thống, để tham khảo khi chọn giờ cho việc hiếu hỉ.</p></section><section class="card" style="background:var(--head);color:var(--hink)"><div class="small" style="opacity:.85">Hôm nay · ${WD[now.getDay()]} ${fmtD(now)}</div><div class="serif" style="font-size:1.3rem;font-weight:700">Ngày ${tl.d} tháng ${esc(Core.thangTen(tl.m))}${tl.leap ? ' (nhuận)' : ''}</div><div class="small" style="opacity:.85">Năm ${esc(Core.canChi(tl.y))}</div></section>`;
+  h += eventsCard();
   if (today.length) h += `<section class="card hl"><div class="sec-h"><h2>Hôm nay và ngày mai</h2></div>${today.map((e) => evRow(e, ev.indexOf(e))).join('')}</section>`;
   h += `<section class="card" style="padding:10px 12px"><div class="sec-h" style="margin:4px 4px 6px"><h2>60 ngày tới</h2><span class="legend"><i class="k-gio"></i>giỗ <i class="k-le"></i>lễ tết <i class="k-thang"></i>mùng 1, rằm</span></div>${ev.map((e, i) => evRow(e, i)).join('') || '<p class="muted">Không có ngày lễ nào.</p>'}</section>
     <div class="acts2"><button class="btn" data-act="ics">${I.cal} Thêm ngày giỗ vào lịch điện thoại</button><button class="btn ghost" data-act="ics-le">${I.cal} Thêm mùng 1, rằm, lễ tết vào lịch</button></div>
@@ -1057,7 +1365,12 @@ function vMore() {
     ${item('go:hohang', I.users, 'Họ hàng của tôi', 'Bên nội, bên ngoại, bên vợ chồng và cách xưng hô')}
     ${item('go:xungho', I.users, 'Tra cách xưng hô', 'Chọn hai người, xem gọi nhau là gì')}
     ${item('go:duyet', I.check, a ? 'Duyệt đề xuất' : 'Đề xuất của tôi', a ? 'Họ hàng xác nhận, sửa, bổ sung' : 'Theo dõi các đề xuất đã gửi', pend && a ? `<span class="badge">${pend}</span>` : '')}
-    ${item('go:album', I.photo, 'Album ảnh', 'Link album Google Photos của dòng họ')}
+    ${item('go:phaky', I.book, 'Phả ký', 'Lịch sử dòng họ, công đức tiền nhân, gia huấn')}
+    ${item('go:bangtin', I.news, 'Bảng tin', 'Thông báo họp họ, tin hiếu hỉ')}
+    ${item('go:quy', I.coin, 'Quỹ họ', 'Thu chi công khai, chiến dịch, hiện vật')}
+    ${item('go:tulieu', I.photo, 'Tư liệu', 'Album ảnh, văn bản, đường dẫn, video')}
+    ${item('go:danhba', I.phone, 'Danh bạ', 'Điện thoại, Zalo, địa chỉ họ hàng')}
+    ${item('qr', I.qr, 'Mã QR gia phả', 'Cho họ hàng quét để vào xem')}
     ${item('invite', I.share, 'Mời họ hàng', 'Gửi link để họ xem và xác nhận')}
     ${item('pdf', I.print, 'In / xuất PDF', 'Sách gia phả theo từng đời')}
     ${item('ics', I.cal, 'Lịch giỗ cho điện thoại', 'Tải file lịch (.ics) có nhắc trước 1 ngày')}
@@ -1420,6 +1733,8 @@ function factsOf(p) {
   if (p.birth && p.birth.y) facts.push(['Sinh', hidden(p) ? 'Đã ẩn' : Core.fmtDate(p.birth) + (Core.lunarText(p.birth) ? '\nÂm lịch: ' + Core.lunarText(p.birth) : '')]);
   if (!p.living) facts.push(['Mất', (p.death && p.death.y ? Core.fmtDate(p.death) : 'Đã mất, chưa rõ năm') + (age ? ' · hưởng thọ ' + age + ' tuổi' : '') + (p.death && Core.lunarText(p.death) ? '\nÂm lịch: ' + Core.lunarText(p.death) : '')]);
   if (l) facts.push(['Ngày giỗ', l.d + ' tháng ' + Core.thangTen(l.m) + ' âm lịch' + (g ? '\nLần tới: ' + g.solar.d + '/' + g.solar.m + '/' + g.solar.y + ' dương lịch' : '')]);
+  const tm = !hidden(p) ? tuoiMenh(p) : ''; if (tm) facts.push(['Tuổi, mệnh', tm]);
+  if (p.phone && !hidden(p)) facts.push(['Điện thoại', p.phone]);
   if (p.burial) facts.push(['An táng', p.burial]);
   if (p.note && !hidden(p)) facts.push(['Ghi chú', p.note]);
   return facts;
@@ -1490,6 +1805,7 @@ function personForm(mode, p, ctx) {
     <div class="two"><label>Giới tính<select name="sex"><option value="M" ${p.sex !== 'F' ? 'selected' : ''}>Nam</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>Nữ</option></select></label>
     <label>Con thứ<input name="order" inputmode="numeric" value="${esc(p.order || '')}" placeholder="1, 2, 3…"></label></div>
     <div class="two"><label>Tên húy<input name="tenHuy" value="${esc(p.tenHuy || '')}"></label><label>Tên tự / hiệu<input name="tenTu" value="${esc(p.tenTu || '')}"></label></div>
+    <label>Số điện thoại / Zalo (khi người đó đồng ý)<input name="phone" inputmode="tel" value="${esc(p.phone || '')}"></label>
     <div class="two"><label>Tên thường gọi<input name="nick" value="${esc(p.nick || '')}"></label><label>Nghề nghiệp<input name="job" value="${esc(p.job || '')}"></label></div>
     <div class="two"><label>Quê quán<input name="queQuan" value="${esc(p.queQuan || '')}" placeholder="để trống: theo cha ông"></label><label>Nơi sinh<input name="place" value="${esc(p.place || '')}"></label></div>
     <div class="two"><label>Trình độ học vấn${(() => { const a = Core.autoSchool(p); return a ? ' <span class="small" style="color:var(--ok)">(tự tính: ' + esc(a.label) + ')</span>' : ''; })()}<select name="hocVan"><option value="">— Tự tính theo tuổi —</option>${Object.entries(Core.HV).map(([k, v]) => `<option value="${k}" ${p.hocVan === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>Học đến lớp<input name="lopHoc" value="${esc(p.lopHoc || '')}" placeholder="ví dụ 3, 7/10, 12/12"></label></div>
@@ -1515,7 +1831,7 @@ function readForm(f) {
   const living = !f.elements.dead.checked;
   const ld = v('lunarDeath').match(/(\d{1,2})\D+(\d{1,2})(?:\D+(\d{3,4}))?/);
   return {
-    name: v('name'), sex: v('sex'), order: +v('order') || 0, tenHuy: v('tenHuy'), tenTu: v('tenTu'), nick: v('nick'), job: v('job'), place: v('place'), addr: v('addr'), queQuan: v('queQuan'), hocVan: v('hocVan'), lopHoc: v('lopHoc'), truong: v('truong'),
+    name: v('name'), sex: v('sex'), order: +v('order') || 0, tenHuy: v('tenHuy'), tenTu: v('tenTu'), nick: v('nick'), phone: v('phone'), job: v('job'), place: v('place'), addr: v('addr'), queQuan: v('queQuan'), hocVan: v('hocVan'), lopHoc: v('lopHoc'), truong: v('truong'),
     birth: Core.parseDateText(v('birth')), death: living ? null : Core.parseDateText(v('death')), living,
     lunarDeath: !living && ld && +ld[1] <= 30 && +ld[2] <= 12 ? Object.assign({ d: +ld[1], m: +ld[2] }, ld[3] ? { y: +ld[3] } : {}) : null,
     burial: v('burial'), fatherId: v('fatherId') || null, motherId: v('motherId') || null, album: safeUrl(v('album')), note: v('note'),
@@ -1637,8 +1953,8 @@ async function doIcs(list) {
 }
 
 /* ---------- Điều hướng ---------- */
-const VIEWS = { hohang: vHohang, hangloat: vBulk, home: vHome, tree: vTree, gio: vGio, more: vMore, xungho: vXungho, duyet: vDuyet, log: vLog, caidat: vCaidat, album: vAlbum };
-const TABOF = { hohang: 'more', hangloat: 'more', home: 'home', tree: 'tree', gio: 'gio', more: 'more', xungho: 'more', duyet: 'more', log: 'more', caidat: 'more', album: 'more' };
+const VIEWS = { quy: vQuy, phaky: vPhaKy, bangtin: vBangTin, tulieu: vTuLieu, danhba: vDanhBa, hohang: vHohang, hangloat: vBulk, home: vHome, tree: vTree, gio: vGio, more: vMore, xungho: vXungho, duyet: vDuyet, log: vLog, caidat: vCaidat, album: vAlbum };
+const TABOF = { quy: 'more', phaky: 'more', bangtin: 'more', tulieu: 'more', danhba: 'more', hohang: 'more', hangloat: 'more', home: 'home', tree: 'tree', gio: 'gio', more: 'more', xungho: 'more', duyet: 'more', log: 'more', caidat: 'more', album: 'more' };
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else render(); }
 function render(keepFocus) {
   const v = VIEWS[S.view] ? S.view : 'home';
@@ -1647,6 +1963,7 @@ function render(keepFocus) {
   document.querySelectorAll('nav.tabs a').forEach((a) => { if (a.dataset.tab === TABOF[v]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const pend = S.me.admin ? pending().length + pendingReqCount() : 0; $('#moreBadge').innerHTML = pend ? `<span class="badge">${pend}</span>` : '';
   renderGate();
+  fillQr();
   if (S.view === 'home') startHero();
   if (S.view === 'tree' && S.treeMode === 'chart') setupChart();
   if (keepFocus && fid && $('#' + fid)) { const e = $('#' + fid); e.focus(); try { e.setSelectionRange(pos, pos); } catch (_) {} }
@@ -1661,12 +1978,15 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'mgq') { const q = e.target.value.trim(), box = $('#mgs'), keep = box.dataset.keep; box.innerHTML = q ? S.list.filter((p) => p.id !== keep && (Core.nameMatch(p.name, q) || Core.nameMatch(p.nick || '', q))).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 8).map((p) => `<button class="prow" data-act="mgpick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p), P(p.fatherId) ? 'con ' + P(p.fatherId).name : ''].filter(Boolean).join(' · '))}</span></span></button>`).join('') || '<p class="muted small" style="margin:6px">Không thấy ai.</p>' : ''; }
   if (e.target.id === 'rqq') { const q = e.target.value.trim(), box = $('#rqs'); box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q)).slice(0, 8).map((p) => `<button class="prow" data-act="rq-pick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') : ''; }
   if (e.target.id === 'qhq' || e.target.id === 'prq') { const q = e.target.value.trim(), box = $(e.target.id === 'qhq' ? '#qhs' : '#prs'), act = e.target.id === 'qhq' ? 'qh-pick' : 'pr-pick'; if (box) box.innerHTML = q ? S.list.filter((p) => Core.nameMatch(p.name, q)).sort((a, b) => Core.nameScore(a.name, q) - Core.nameScore(b.name, q)).slice(0, 8).map((p) => `<button type="button" class="prow" data-act="${act}" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(dn(p))}</span><br><span class="pmeta">${esc([role(p), years(p)].filter(Boolean).join(' · '))}</span></span></button>`).join('') : ''; }
+  if (e.target.classList && e.target.classList.contains('amt-in')) { const d = e.target.value.replace(/[^\d]/g, ''); e.target.value = d ? (+d).toLocaleString('vi-VN') : ''; }
+  if (e.target.id === 'dbq') { S.dbq = e.target.value; render(true); const n = $('#dbq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
   if (e.target.id === 'q') { S.q = e.target.value; render(true); }
   if (e.target.id === 'xAq' || e.target.id === 'xBq') { const side = e.target.id[1]; S['xq' + side] = e.target.value; const box = $('#x' + side + 's'); if (box) box.innerHTML = suggHtml(side); }
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.name === 'kind' && t.form && t.form.dataset.form === 'print') t.form.dataset.k = t.value;
+  if (t.name === 'dir' && t.form && t.form.dataset.form === 'tx') t.form.dataset.dir = t.value;
   if (t.id === 'bxTheme') { S.boxTheme = BXTH_OK(t.value); ls.set('gp-bxth', S.boxTheme); render(); }
   if (t.id === 'lkRel') { const of = (t.form.elements.linkId || {}).value; $('#lkExtra').innerHTML = linkExtraHtml(t.value, of); if (t.value === 'vochong' && P(of)) t.form.elements.sex.value = P(of).sex === 'F' ? 'M' : 'F'; }
   if (t.id === 'fDead') { const bx = $('#deathBox'); if (bx) bx.style.display = t.checked ? '' : 'none'; }
@@ -1687,6 +2007,26 @@ document.addEventListener('submit', (e) => {
   const f = e.target.closest('form[data-form]'); if (!f) return;
   e.preventDefault();
   const kind = f.dataset.form;
+  const rv = (n) => { const el = f.querySelector(`[name="${n}"]:checked`); return el ? el.value : ''; }, fv = (n) => (f.elements[n] ? f.elements[n].value.trim() : ''), fc = (n) => !!(f.elements[n] && f.elements[n].checked);
+  if (kind === 'tx') return guard(async () => {
+    const dir = rv('dir') || 'in', amount = money(fv('amount')); if (!amount) return alertBox('Thiếu số tiền', '<p>Hãy nhập số tiền.</p>');
+    const date = fv('date') || todayISO(), yr = date.slice(0, 4), n = CT('tx').filter((t) => (t.no || '').startsWith('GS-' + yr)).length + 1, no = 'GS-' + yr + '-' + String(n).padStart(4, '0');
+    const o = { kind: 'tx', dir, amount, date, no };
+    if (dir === 'in') Object.assign(o, { camp: rv('camp') || '', method: rv('method') || 'ck', anon: fc('anon'), who: fc('anon') ? '' : fv('who') }); else Object.assign(o, { note: fv('note'), recv: fv('recv'), plan: fv('plan') });
+    const file = f.elements.img && f.elements.img.files[0]; if (file) o.img = await resizeWide(file, 1000);
+    if (!(await confirmBox('Ghi vào sổ', `<p>${dir === 'in' ? 'Thu vào' : 'Chi ra'} <b>${vnd(amount)}</b>, phiếu <b>${no}</b>.</p><p class="small muted">Phiếu đã vào sổ không sửa, không xoá được.</p>`, 'Ghi vào sổ'))) return;
+    await addContent(o); closeSheet(); toast('Đã vào sổ · phiếu ' + no);
+  })();
+  if (kind === 'camp') return guard(async () => { const o = { kind: 'camp', name: fv('name'), target: money(fv('target')), from: fv('from'), to: fv('to'), desc: fv('desc'), board: fc('board'), prio: fc('prio'), status: fc('closed') ? 'closed' : 'open' }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã lưu chiến dịch'); })();
+  if (kind === 'asset') return guard(async () => { const g = rv('group'); const o = { kind: 'asset', name: fv('name'), group: g === 'khac' ? fv('group2') || 'Khác' : g, value: money(fv('value')), qty: fv('qty'), unit: fv('unit'), place: fv('place'), keeper: fv('keeper'), origin: fv('origin'), paper: fv('paper'), status: fc('gone') ? 'gone' : 'active' }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã lưu hiện vật'); })();
+  if (kind === 'acct') return guard(async () => { const o = { kind: 'acct', bank: fv('bank'), acc: fv('acc').replace(/\s/g, ''), holder: fv('holder').toUpperCase(), useFor: fv('useFor'), def: fc('def') }; if (o.def) for (const a of CT('acct').filter((x) => x.def)) await setContent(a.id, { def: false }); await addContent(o); toast('Đã thêm tài khoản'); setTimeout(fundSet, 300); })();
+  if (kind === 'mgr') return guard(async () => { await addContent({ kind: 'mgr', name: fv('name'), role: fv('role'), phone: fv('phone') }); toast('Đã thêm'); setTimeout(fundSet, 300); })();
+  if (kind === 'plan') return guard(async () => { await addContent({ kind: 'plan', name: fv('name'), budget: money(fv('budget')), year: new Date().getFullYear() }); toast('Đã thêm hạng mục'); setTimeout(fundSet, 300); })();
+  if (kind === 'event') return guard(async () => { const o = { kind: 'event', title: fv('title'), cal: rv('cal') || 'solar', date: fv('date'), yearly: fc('yearly'), ld: +fv('ld') || null, lm: +fv('lm') || null, time: fv('time'), place: fv('place'), note: fv('note') }; if (o.cal === 'lunar' && !(o.ld && o.lm)) return alertBox('Thiếu ngày âm', '<p>Hãy nhập ngày và tháng âm lịch.</p>'); if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã lưu sự kiện'); })();
+  if (kind === 'phaky') return guard(async () => { const n = +fv('n'), secs = []; for (let i = 0; i < n; i++) { const t = fv('t' + i), b2 = f.elements['b' + i] ? f.elements['b' + i].value : ''; if (t) secs.push({ t, b: b2 }); } await setContent('history', { kind: 'history', sections: secs, at: Date.now(), by: S.me.name || '' }); closeSheet(); toast('Đã lưu phả ký'); })();
+  if (kind === 'post') return guard(async () => { const o = { kind: 'post', title: fv('title'), body: f.elements.body.value, pin: fc('pin') }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã đăng'); })();
+  if (kind === 'doc') return guard(async () => { const o = { kind: 'doc', title: fv('title'), body: f.elements.body.value }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã lưu văn bản'); })();
+  if (kind === 'link') return guard(async () => { if (!safeUrl(fv('url'))) return alertBox('Đường dẫn chưa đúng', '<p>Đường dẫn phải bắt đầu bằng https://</p>'); await addContent({ kind: 'link', title: fv('title'), url: fv('url') }); f.reset(); toast('Đã thêm'); })();
   if (kind === 'print') { const v = (n) => { const el = f.querySelector(`[name="${n}"]:checked`) || f.elements[n]; return el ? el.value : ''; }; return doPrint({ kind: v('kind'), style: v('style'), scope: v('scope'), paper: v('paper'), fit: v('fit'), who: S.printWho }); }
   if (kind === 'person') guard(submitPerson)(f);
   if (kind === 'settings') guard(async () => {
@@ -1883,6 +2223,34 @@ document.addEventListener('click', (e) => {
     'gate-check': guard(async () => { const rid = ls.get('gp-req', ''); if (!rid) { S.gate = { step: 'info' }; return renderGate(); } const sn = await S.db.doc('requests/' + rid).get(); const d = sn.exists ? sn.data() : null; if (d && d.status === 'ok' && d.personId && P(d.personId)) { ls.set('gp-req', ''); return gatePass(P(d.personId)); } S.gate.msg = d && d.status === 'no' ? 'Yêu cầu chưa được chấp nhận. Hãy liên hệ người quản lý gia phả.' : 'Yêu cầu vẫn đang chờ duyệt.'; renderGate(); }),
     'who-out': () => { ls.set('gp-who', null); S.gate = { step: 'info' }; renderGate(); },
     slist: () => statSheet(b.dataset.v, b.dataset.a),
+    qr: () => qrShare(),
+    copy: () => { const v = b.dataset.v; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Đã chép')).catch(() => { prompt('Chép nội dung này:', v); }); },
+    'fund-tab': () => { S.fundTab = b.dataset.v; render(true); },
+    'tx-f': () => { S.txFilter = b.dataset.v; render(true); },
+    'fund-new': () => fundNew(),
+    'tx-new': () => txForm({ camp: b.dataset.camp || '' }),
+    'tx-view': () => txView(id),
+    'camp-new': () => campForm(),
+    'camp-view': () => campView(id),
+    'camp-edit': () => campForm(CT('camp').find((x) => x.id === id) || {}),
+    'asset-new': () => assetForm(),
+    'asset-view': () => assetView(id),
+    'asset-edit': () => assetForm(CT('asset').find((x) => x.id === id) || {}),
+    'fund-set': () => fundSet(),
+    'fund-pdf': guard(async () => { toast('Đang tạo PDF…', 60000); await loadScript(H2C); await loadScript(JSPDF); const blob = await printBlocks(fundPdfBlocks(), 'Sổ quỹ · ' + familyTitle()); $('#toast').classList.remove('on'); await saveFile('so-quy-ho.pdf', blob); }),
+    amt: () => { const f = b.closest('form'), n = f && f.elements[b.dataset.n]; if (n) n.value = (+b.dataset.v).toLocaleString('vi-VN'); },
+    'ct-del': guard(async () => { if (!(await confirmBox('Xoá', '<p>Xoá mục này?</p>', 'Xoá', 'danger'))) return; await delContent(id); closeSheet(); toast('Đã xoá'); }),
+    wk: () => { S.wkOff = (S.wkOff || 0) + +b.dataset.v; render(true); },
+    'ev-new': () => evForm(),
+    'ev-view': () => evView(id),
+    'ev-edit': () => evForm(CT('event').find((x) => x.id === id) || {}),
+    'pk-edit': () => pkForm(),
+    'post-new': () => postForm(),
+    'post-edit': () => postForm(CT('post').find((x) => x.id === id) || {}),
+    'tl-tab': () => { S.tlTab = b.dataset.v; render(true); },
+    'doc-new': () => docForm(),
+    'doc-view': () => docView(id),
+    'doc-edit': () => docForm(CT('doc').find((x) => x.id === id) || {}),
     'hdr-add': () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = guard(async () => { const f = inp.files[0]; if (!f) return; toast('Đang tải ảnh…', 30000); await S.db.doc('photos/' + id).set({ data: await resizeWide(f) }); toast('Đã thêm ảnh'); }); inp.click(); },
     'hdr-del': guard(async () => { if (!(await confirmBox('Xoá ảnh', '<p>Xoá ảnh này khỏi trang chủ?</p>', 'Xoá'))) return; await S.db.doc('photos/' + id).delete(); toast('Đã xoá'); }),
     'fc-tog': () => { const c = S.fcColl || (S.fcColl = new Set()); c.has(id) ? c.delete(id) : c.add(id); render(true); },
@@ -1988,6 +2356,7 @@ if (ls.get('gp-loc', 0)) setTimeout(() => locate(false), 2500);
     rebuild(); render(true);
   }, () => { S.loaded = true; render(); });
   db.collection('settings').doc('main').onSnapshot((s) => { S.settings = s.exists ? Object.assign({}, s.data()) : {}; applyTheme(); rebuild(); render(true); }, () => {});
+  db.collection('content').onSnapshot((snap) => { S.content = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())); render(true); }, () => {});
   db.collection('photos').onSnapshot((snap) => { S.photos = {}; snap.docs.forEach((d) => (S.photos[d.id] = d.data().data)); render(true); }, () => {});
   db.collection('suggestions').onSnapshot((snap) => { S.sugg = {}; snap.docs.forEach((d) => (S.sugg[d.id] = d.data())); render(true); }, () => {});
 })();
