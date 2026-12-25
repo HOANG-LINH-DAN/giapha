@@ -152,7 +152,7 @@ function pendingReqCount() { return (S.reqs || []).filter((r) => r.status === 'p
 function pending() { const r = []; for (const [u, d] of Object.entries(S.sugg)) (d.items || []).forEach((it) => { if (it.status === 'pending') r.push(Object.assign({ uid: u }, it)); }); return r.sort((a, b) => b.at - a.at); }
 function gioList() {
   const now = new Date();
-  return S.list.filter((p) => !p.living).map((p) => ({ p, g: Core.nextGio(p, now) })).filter((x) => x.g).sort((a, b) => a.g.days - b.g.days);
+  return S.list.filter((p) => !p.living && inView(p)).map((p) => ({ p, g: Core.nextGio(p, now) })).filter((x) => x.g).sort((a, b) => a.g.days - b.g.days);
 }
 const boxM = (m) => (m === 1 ? 'tháng Giêng' : m === 12 ? 'tháng Chạp' : 'tháng ' + m);
 function dayText(n) { return n === 0 ? 'Hôm nay' : n === 1 ? 'Ngày mai' : 'Còn ' + n + ' ngày'; }
@@ -173,7 +173,8 @@ function vHome() {
   let h = `<header class="hero ${hp.length ? 'has-ph' : ''}">${hp.length ? `<div class="hs" id="heroShow" aria-hidden="true">${hp.map((u, i) => `<img class="hs-i ${i ? '' : 'on'}" src="${u}" alt="">`).join('')}<div class="hs-sh"></div>${hp.length > 1 ? `<div class="hs-dots">${hp.map((u, i) => `<i class="hs-d ${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}<div class="hc"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">${esc(FAM.seal)}</span><span class="hello">${esc(PROVERB)}</span></div></div>
     <h1>${esc(titleParts()[0])}</h1>${titleParts()[1] ? `<div class="hsub">${esc(titleParts()[1])}</div>` : ''}${S.me.name ? `<div class="hi2">Xin chào, ${esc(S.me.name)}</div>` : ''}
     ${M.truongHo || M.truongHoName || M.truongNganh ? `<div class="hlead">${M.truongHo || M.truongHoName ? `<button data-act="${M.truongHo ? 'person' : 'go'}" data-id="${esc(M.truongHo ? M.truongHo.id : '')}" data-v="home"><span>Trưởng họ</span><b>${esc(M.truongHo ? dn(M.truongHo) : M.truongHoName)}</b></button>` : ''}${M.truongNganh ? `<button data-act="person" data-id="${esc(M.truongNganh.id)}"><span>Trưởng ngành</span><b>${esc(dn(M.truongNganh))}</b></button>` : ''}</div>` : ''}
-    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span>${quiet() ? '' : `<span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span>`}<span class="chip"><b>${(M.chiHeads || []).length}</b> chi</span></div></div></header>
+    <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span>${quiet() ? '' : `<span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span>`}<span class="chip"><b>${(M.chiHeads || []).length}</b> chi</span></div>
+    ${viewToggle(true)}</div></header>
     <div class="wrap lift">
     <label class="search">${I.search}<input id="q" type="search" placeholder="Tìm người thân theo tên…" aria-label="Tìm thành viên" value="${esc(S.q)}" autocomplete="off"></label>`;
   if (S.q.trim()) {
@@ -189,7 +190,7 @@ function vHome() {
   { const now = new Date(), ev = lunarEvents(now, 2); S._evHome = ev;
     if (ev.length) h += `<section class="card hl" style="padding:8px 12px">${ev.map((e, i) => evRow(e, i).replace('data-act="ev"', 'data-act="evh"')).join('')}</section>`;
     const t0 = d0(now), tang = [];
-    S.list.forEach((p) => { tangMilestones(p).forEach((e, i) => { const dd = Math.round((d0(e.date) - t0) / DAY); if (dd >= 0 && dd <= 120) tang.push({ p, e, i, dd }); }); });
+    S.list.forEach((p) => { if (!inView(p)) return; tangMilestones(p).forEach((e, i) => { const dd = Math.round((d0(e.date) - t0) / DAY); if (dd >= 0 && dd <= 120) tang.push({ p, e, i, dd }); }); });
     tang.sort((a, b) => a.dd - b.dd);
     if (tang.length) h += `<section class="card tangc"><div class="sec-h"><h2>Lễ sau tang sắp tới</h2></div>${tang.slice(0, 6).map(({ p, e, i, dd }) => { const l = Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()); return `<button class="evr k-tang" data-act="vktang" data-id="${esc(p.id)}" data-i="${i}"><span class="evd"><b>${e.date.getDate()}/${e.date.getMonth() + 1}</b><small>${dd === 0 ? 'hôm nay' : dd === 1 ? 'ngày mai' : 'còn ' + dd + ' ngày'}</small></span><span class="evt"><b>${esc(e.title)}</b><small>${esc(dn(p))} · ${l.d}/${l.m} âm lịch · xem văn khấn</small></span></button>`; }).join('')}</section>`; }
   if (next) {
@@ -544,8 +545,11 @@ function chartHtml() {
 }
 /* ---------- Phạm vi, kiểu thẻ ---------- */
 const CSCOPES = [['huyet', 'Huyết thống'], ['noi', 'Nội tộc'], ['all', 'Nội & ngoại tộc']];
-const quiet = () => S.settings.ngoaiMode === 'quiet';
-const curScope = () => S._scope || S.chartScope || (quiet() ? 'noi' : 'all');
+const viewAll = () => (S.viewMode || ls.get('gp-view', null) || (S.settings.ngoaiMode === 'show' ? 'all' : 'noi')) === 'all';
+const quiet = () => !viewAll();
+const inView = (p) => viewAll() || !S.M.root || S.M.blood.has(p.id) || isDau(p) || (S.M.root && (p.spouses || []).includes(S.M.root.id));
+const viewToggle = (dark) => `<div class="vtog ${dark ? 'dark' : ''}" role="group" aria-label="Chế độ xem"><button data-act="view" data-v="noi" aria-pressed="${!viewAll()}">Nội tộc</button><button data-act="view" data-v="all" aria-pressed="${viewAll()}">Cả ngoại tộc</button></div>`;
+const curScope = () => S._scope || S.chartScope || (viewAll() ? 'all' : 'noi');
 const kidOK = (k) => curScope() === 'all' || S.M.blood.has(k.id);
 function spOK(p, sp) { const sc = curScope(); if (sc === 'huyet' || S.M.blood.has(sp.id)) return false; return sc === 'all' || !S.M.blood.has(p.id) || p.sex === 'M'; }
 function inScope(p, sc) { const M = S.M; if (M.blood.has(p.id)) return true; if (sc === 'huyet') return false; if (sc === 'noi') return isNoi(p); return !!(M.gen[p.id] || M.ngoai[p.id]); }
@@ -1452,7 +1456,7 @@ function lunarEvents(from, days, opt = {}) {
   if (!opt.noGio) {
     const tl = Core.solar2lunar(start.getDate(), start.getMonth() + 1, start.getFullYear());
     S.list.forEach((p) => {
-      if (p.living) return;
+      if (p.living || !inView(p)) return;
       const recent = tangMilestones(p);
       recent.forEach((e) => { if (e.date >= start && e.date < end) ev.push(Object.assign({ lunar: Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()) }, e)); });
       const l = Core.lunarOfDeath(p); if (!l) return;
@@ -1464,7 +1468,7 @@ function lunarEvents(from, days, opt = {}) {
       }
     });
   }
-  if (!opt.noGio) S.list.forEach((p) => { if (p.sex === 'F' || !p.marriage) return; Object.entries(p.marriage).forEach(([sid, m]) => { const q = P(sid); if (!q || !m || !m.d || !m.m || !m.y || m.approx || !p.living || !q.living) return; for (let y = start.getFullYear(); y <= end.getFullYear(); y++) { const dt = new Date(y, m.m - 1, m.d); if (dt >= start && dt < end && y > m.y) ev.push({ date: dt, key: '', title: 'Kỷ niệm ' + (y - m.y) + ' năm ngày cưới ' + p.name.split(' ').pop() + ' – ' + q.name.split(' ').pop(), kind: 'cuoi', p, lunar: Core.solar2lunar(dt.getDate(), dt.getMonth() + 1, y) }); } }); });
+  if (!opt.noGio) S.list.forEach((p) => { if (p.sex === 'F' || !p.marriage || !inView(p)) return; Object.entries(p.marriage).forEach(([sid, m]) => { const q = P(sid); if (!q || !m || !m.d || !m.m || !m.y || m.approx || !p.living || !q.living) return; for (let y = start.getFullYear(); y <= end.getFullYear(); y++) { const dt = new Date(y, m.m - 1, m.d); if (dt >= start && dt < end && y > m.y) ev.push({ date: dt, key: '', title: 'Kỷ niệm ' + (y - m.y) + ' năm ngày cưới ' + p.name.split(' ').pop() + ' – ' + q.name.split(' ').pop(), kind: 'cuoi', p, lunar: Core.solar2lunar(dt.getDate(), dt.getMonth() + 1, y) }); } }); });
   ev.forEach((e) => { if (e.p && e.kind === 'tang') e.title = e.title + ' · ' + dn(e.p); });
   return ev.sort((a, b) => a.date - b.date || (a.kind === 'thang') - (b.kind === 'thang'));
 }
@@ -1498,9 +1502,9 @@ function vGio() {
   const ev = lunarEvents(now, 60); S._ev = ev;
   const today = ev.filter((e) => Math.round((d0(e.date) - d0(now)) / DAY) <= 1);
   const gl = gioList();
-  const recent = S.list.filter((p) => tangMilestones(p).some((e) => e.date >= d0(now)));
+  const recent = S.list.filter((p) => inView(p) && tangMilestones(p).some((e) => e.date >= d0(now)));
   const unknown = S.list.filter((p) => !p.living && !Core.lunarOfDeath(p));
-  let h = bar('Sự kiện, lịch âm') + `<div class="wrap pad">${sukienHead()}<section class="card hd"><div class="sec-h"><h2>Giờ hoàng đạo hôm nay</h2></div><div class="chips2">${gioHoangDao().map((g) => `<span class="pill">${g}</span>`).join('')}</div><p class="small muted" style="margin:6px 0 0">Giờ tốt theo lịch truyền thống, để tham khảo khi chọn giờ cho việc hiếu hỉ.</p></section><section class="card" style="background:var(--head);color:var(--hink)"><div class="small" style="opacity:.85">Hôm nay · ${WD[now.getDay()]} ${fmtD(now)}</div><div class="serif" style="font-size:1.3rem;font-weight:700">Ngày ${tl.d} tháng ${esc(Core.thangTen(tl.m))}${tl.leap ? ' (nhuận)' : ''}</div><div class="small" style="opacity:.85">Năm ${esc(Core.canChi(tl.y))}</div></section>`;
+  let h = bar('Sự kiện, lịch âm') + `<div class="wrap pad"><div style="margin:10px 0 0">${viewToggle(false)}</div>${sukienHead()}<section class="card hd"><div class="sec-h"><h2>Giờ hoàng đạo hôm nay</h2></div><div class="chips2">${gioHoangDao().map((g) => `<span class="pill">${g}</span>`).join('')}</div><p class="small muted" style="margin:6px 0 0">Giờ tốt theo lịch truyền thống, để tham khảo khi chọn giờ cho việc hiếu hỉ.</p></section><section class="card" style="background:var(--head);color:var(--hink)"><div class="small" style="opacity:.85">Hôm nay · ${WD[now.getDay()]} ${fmtD(now)}</div><div class="serif" style="font-size:1.3rem;font-weight:700">Ngày ${tl.d} tháng ${esc(Core.thangTen(tl.m))}${tl.leap ? ' (nhuận)' : ''}</div><div class="small" style="opacity:.85">Năm ${esc(Core.canChi(tl.y))}</div></section>`;
   h += eventsCard();
   if (today.length) h += `<section class="card hl"><div class="sec-h"><h2>Hôm nay và ngày mai</h2></div>${today.map((e) => evRow(e, ev.indexOf(e))).join('')}</section>`;
   h += `<section class="card" style="padding:10px 12px"><div class="sec-h" style="margin:4px 4px 6px"><h2>60 ngày tới</h2><span class="legend"><i class="k-gio"></i>giỗ <i class="k-le"></i>lễ tết <i class="k-thang"></i>mùng 1, rằm</span></div>${ev.map((e, i) => evRow(e, i)).join('') || '<p class="muted">Không có ngày lễ nào.</p>'}</section>
@@ -1876,8 +1880,8 @@ function vCaidat() {
       <label>Thủy tổ (gốc của phả đồ)<select name="rootId">${personOptions(st.rootId || '', 'Tự động chọn')}</select></label>
       <label>Màu mặc định cho người mới mở<select name="defaultTheme">${THEMES.map(([k, n]) => `<option value="${k}" ${(st.defaultTheme || 'do') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="two"><label>Ghi “Cụ ông / Cụ bà” cho đời từ I đến<select name="titleGen">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(st.titleGen == null ? 3 : +st.titleGen) === n ? 'selected' : ''}>${n ? 'Đời ' + Core.roman(n) : 'Không ghi'}</option>`).join('')}</select></label>
-      <label>Hiển thị ngoại tộc<select name="ngoaiMode"><option value="show" ${quiet() ? '' : 'selected'}>Hiện đầy đủ nội tộc và ngoại tộc</option><option value="quiet" ${quiet() ? 'selected' : ''}>Kín đáo: trang chủ, phả đồ, sách in mặc định chỉ nội tộc</option></select></label>
-      <p class="small muted" style="margin:-6px 0 4px">Ở chế độ Kín đáo, con cháu bên ngoại vẫn có trong gia phả, vẫn tra được trong “Họ hàng của tôi” và ô tìm kiếm để biết cách xưng hô; người xem muốn thì tự bấm “Nội & ngoại tộc” trên phả đồ.</p>
+      <label>Chế độ xem mặc định khi mở app<select name="ngoaiMode"><option value="quiet" ${S.settings.ngoaiMode !== 'show' ? 'selected' : ''}>Nội tộc (con cháu dòng nội và con dâu)</option><option value="show" ${S.settings.ngoaiMode === 'show' ? 'selected' : ''}>Cả nội tộc và ngoại tộc</option></select></label>
+      <p class="small muted" style="margin:-6px 0 4px">Ở chế độ Nội tộc: trang chủ, ngày giỗ, lễ sau tang, phả đồ và sách in chỉ tính nội tộc. Con cháu bên ngoại vẫn tra được trong “Họ hàng của tôi” và ô tìm kiếm. Mỗi người có thể tự bấm nút “Nội tộc / Cả ngoại tộc” ở đầu trang chủ.</p>
       <label>Trưởng họ (nếu có trong gia phả này)<select name="truongHo">${personOptions(st.truongHo || '', 'Không có trong gia phả này')}</select></label>
       <div class="two"><label>Hoặc ghi tên trưởng họ<input name="truongHoName" value="${esc(st.truongHoName || '')}" placeholder="Ví dụ: Ông Phạm Văn A"></label><label>Ghi chú<input name="truongHoNote" value="${esc(st.truongHoNote || '')}" placeholder="Ngành 1, thôn…, điện thoại"></label></div>
       <label>Trưởng ngành<select name="truongNganh">${personOptions(st.truongNganh || '', 'Tự động theo dòng trưởng' + (S.M.truongNganhAuto && S.M.truongNganh ? ' (' + S.M.truongNganh.name + ')' : ''))}</select></label>
@@ -2541,7 +2545,8 @@ document.addEventListener('click', (e) => {
     'hdr-del': guard(async () => { if (!(await confirmBox('Xoá ảnh', '<p>Xoá ảnh này khỏi trang chủ?</p>', 'Xoá'))) return; await S.db.doc('photos/' + id).delete(); toast('Đã xoá'); }),
     'fc-tog': () => { const c = S.fcColl || (S.fcColl = new Set()); c.has(id) ? c.delete(id) : c.add(id); render(true); },
     'fc-all': () => { const c = S.fcColl || (S.fcColl = new Set()); if (b.dataset.v === 'open') c.clear(); else S.list.forEach((p) => { if ((S.M.gen[p.id] || 9) >= (S.M.gen[(chartRootFor('dongtoc') || {}).id] || 1) + 1) c.add(p.id); }); render(true); },
-    cscope: () => { S.chartScope = b.dataset.v; ls.set('gp-cscope', S.chartScope); S.chartScale = 0; render(); },
+    view: () => { S.viewMode = b.dataset.v; ls.set('gp-view', S.viewMode); S.chartScope = null; ls.set('gp-cscope', null); S.statScope = S.viewMode === 'all' ? 'all' : 'noi'; render(); toast(S.viewMode === 'all' ? 'Đang xem cả nội tộc và ngoại tộc' : 'Đang xem nội tộc'); },
+    cscope: () => { S.chartScope = b.dataset.v; ls.set('gp-cscope', S.chartScope); S.viewMode = b.dataset.v === 'all' ? 'all' : 'noi'; ls.set('gp-view', S.viewMode); S.chartScale = 0; render(); },
     'qh-set': () => { S.qhPick = b.dataset.v; render(); setTimeout(() => { const n = $('#qhq'); n && n.focus(); }, 60); },
     'qh-pick': () => { if (S.qhPick === 'a') { S.xA = id; ls.set('gp-me', id); } else { S.qhB = id; ls.set('gp-qhb', id); S.chartRoot = null; } S.qhPick = null; S.chartScale = 0; render(); },
     'pr-pick': () => { S.printWho = id; const n = $('#prq'); if (n) n.value = (P(id) || {}).name || ''; $('#prs').innerHTML = ''; },
