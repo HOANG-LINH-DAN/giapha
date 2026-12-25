@@ -185,19 +185,9 @@ function vHome() {
   }
   h += noticeHtml();
   h += nearHtml();
+  h += upcomingCard();
   h += headsCard();
   h += homeExtras();
-  { const now = new Date(), ev = lunarEvents(now, 2); S._evHome = ev;
-    if (ev.length) h += `<section class="card hl" style="padding:8px 12px">${ev.map((e, i) => evRow(e, i).replace('data-act="ev"', 'data-act="evh"')).join('')}</section>`;
-    const t0 = d0(now), tang = [];
-    S.list.forEach((p) => { if (!inView(p)) return; tangMilestones(p).forEach((e, i) => { const dd = Math.round((d0(e.date) - t0) / DAY); if (dd >= 0 && dd <= 120) tang.push({ p, e, i, dd }); }); });
-    tang.sort((a, b) => a.dd - b.dd);
-    if (tang.length) h += `<section class="card tangc"><div class="sec-h"><h2>Lễ sau tang sắp tới</h2></div>${tang.slice(0, 6).map(({ p, e, i, dd }) => { const l = Core.solar2lunar(e.date.getDate(), e.date.getMonth() + 1, e.date.getFullYear()); return `<button class="evr k-tang" data-act="vktang" data-id="${esc(p.id)}" data-i="${i}"><span class="evd"><b>${e.date.getDate()}/${e.date.getMonth() + 1}</b><small>${dd === 0 ? 'hôm nay' : dd === 1 ? 'ngày mai' : 'còn ' + dd + ' ngày'}</small></span><span class="evt"><b>${esc(e.title)}</b><small>${esc(dn(p))} · ${l.d}/${l.m} âm lịch · xem văn khấn</small></span></button>`; }).join('')}</section>`; }
-  if (next) {
-    const l = next.g.lunar;
-    h += `<button class="card gio" data-act="go" data-v="gio" style="border:0;text-align:left;width:100%;color:inherit"><span class="dbox"><b>${l.d}</b><span>${boxM(l.m)}</span></span>
-      <span style="flex:1"><span class="muted small">Giỗ sắp tới · âm lịch</span><br><span class="serif" style="font-weight:700;font-size:1.08rem">${esc(title(next.p))}</span><br><span class="pill hot">${dayText(next.g.days)} · ${next.g.solar.d}/${next.g.solar.m}/${next.g.solar.y}</span></span><span class="muted">${I.chev}</span></button>`;
-  }
   if (M.root) {
     const r = M.root, kids = M.treeKids(r);
     h += `<section class="card"><div class="sec-h"><h2>Phả đồ</h2><button class="link" data-act="go" data-v="tree">Xem toàn bộ</button></div>
@@ -1185,6 +1175,22 @@ function headsCard() {
     ${(M.chiHeads || []).map((h) => { const t = M.truongChi[h.no] || {}; return row('Trưởng ' + chiName(h.no).toLowerCase().replace('chi', 'chi'), t.p, t.auto, 'Tổ chi: ' + h.head.name); }).join('')}
     <p class="small muted" style="margin:8px 0 0">Tự tính theo lệ đích trưởng: người còn sống đứng đầu dòng con trai trưởng; dòng trưởng không còn con trai thì sang dòng thứ.</p></section>`;
 }
+function upcomingCard() {
+  const now = new Date(), t0 = d0(now), dOf = (d) => Math.round((d0(d) - t0) / DAY);
+  const ev = lunarEvents(now, 31).filter((e) => (e.kind === 'gio' || e.kind === 'tang' || e.kind === 'cuoi') ? true : dOf(e.date) <= 1);
+  const items = ev.map((e) => ({ d: e.date, e })).concat(upcomingEvents(30).map((x) => ({ d: x.d, su: x.e })));
+  items.sort((a, b) => a.d - b.d);
+  let show = items.slice(0, 3), note = '';
+  if (!show.length) { const g = gioList()[0]; if (g) { show = [{ d: g.g.date, e: { date: g.g.date, lunar: { d: g.g.lunar.d, m: g.g.lunar.m, y: g.g.lunarYear }, key: gioKind(g.p, g.g.lunarYear), title: 'Giỗ ' + dn(g.p), kind: 'gio', p: g.p } }]; note = 'Trong 30 ngày tới chưa có sự kiện. Gần nhất là:'; } }
+  if (!show.length) return '';
+  S._evHome = show.filter((x) => x.e).map((x) => x.e);
+  const rows = show.map((x) => {
+    if (x.su) { const e = x.su, dd = dOf(x.d); return `<button class="evr k-su" data-act="ev-view" data-id="${esc(e.id)}"><span class="evd"><b>${x.d.getDate()}/${x.d.getMonth() + 1}</b><small>${dd === 0 ? 'hôm nay' : dd === 1 ? 'ngày mai' : 'còn ' + dd + ' ngày'}</small></span><span class="evt"><b>${esc(e.title)}</b><small>${esc([e.time, e.place].filter(Boolean).join(' · ') || 'Sự kiện dòng họ')}</small></span></button>`; }
+    return evRow(x.e, S._evHome.indexOf(x.e)).replace('data-act="ev"', 'data-act="evh"');
+  }).join('');
+  const more = items.length > 3 ? ` · còn ${items.length - 3} sự kiện` : '';
+  return `<section class="card upc"><div class="sec-h"><h2>Sự kiện sắp tới</h2><button class="link" data-act="go" data-v="gio">Xem tất cả${more}</button></div>${note ? `<p class="small muted" style="margin:0 0 4px">${note}</p>` : ''}${rows}</section>`;
+}
 /* ---------- Trang chủ: lối tắt, tin ghim, chiến dịch ---------- */
 function homeExtras() {
   const tiles = [['go:phaky', I.book, 'Phả ký', 'Lịch sử dòng họ'], ['go:gio', I.event, 'Sự kiện', 'Giỗ, lễ, họp họ'], ['go:bangtin', I.news, 'Bảng tin', 'Thông báo, hiếu hỉ'], ['go:quy', I.coin, 'Quỹ họ', 'Thu chi, công đức'], ['go:tulieu', I.photo, 'Tư liệu', 'Ảnh, văn bản, video'], ['go:danhba', I.phone, 'Danh bạ', 'Điện thoại, địa chỉ']];
@@ -1194,8 +1200,6 @@ function homeExtras() {
   const camp = CT('camp').filter((c) => c.status !== 'closed').sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0))[0];
   if (camp) h += campCard(camp);
   h += homeMedia();
-  const ev = upcomingEvents(30)[0];
-  if (ev) h += `<button class="banner" style="border:0;width:100%;text-align:left;color:inherit" data-act="ev-view" data-id="${esc(ev.e.id)}"><span style="font-size:1.3rem" aria-hidden="true">📅</span><span style="flex:1"><b>${esc(ev.e.title)}</b><br><span class="small muted">${WD[ev.d.getDay()]} ${fmtD(ev.d)}${ev.e.place ? ' · ' + esc(ev.e.place) : ''}</span></span></button>`;
   return h;
 }
 /* ---------- Giờ hoàng đạo, mệnh nạp âm ---------- */
