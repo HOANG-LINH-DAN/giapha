@@ -1003,7 +1003,7 @@ function vTuLieu() {
   let h = bar('Tư liệu', 'more') + `<div class="wrap pad"><div class="seg" role="group" aria-label="Loại tư liệu"><button data-act="tl-tab" data-v="anh" aria-pressed="${tab === 'anh'}">Ảnh</button><button data-act="tl-tab" data-v="vb" aria-pressed="${tab === 'vb'}">Văn bản</button><button data-act="tl-tab" data-v="link" aria-pressed="${tab === 'link'}">Đường dẫn</button></div>`;
   if (tab === 'anh') h += `<section class="card" style="padding:4px 14px">${al.map(albumRow).join('') || '<p class="muted">Chưa có album.</p>'}</section>${hdrPhotos().length ? `<div class="tl-g">${hdrPhotos().map((u) => `<img src="${u}" alt="Ảnh nhà thờ họ">`).join('')}</div>` : ''}${canW() ? '<button class="btn ghost block" data-act="go" data-v="album">Quản lý album</button>' : ''}`;
   else if (tab === 'vb') { const ds = CT('doc').slice().sort((a, b) => (b.at || 0) - (a.at || 0)); h += `<section class="card" style="padding:4px 14px">${ds.map((d) => `<button class="prow" data-act="doc-view" data-id="${esc(d.id)}"><span class="ic">${I.doc}</span><span style="flex:1"><b>${esc(d.title)}</b><br><span class="small muted">${esc((d.body || '').slice(0, 60))}</span></span></button>`).join('') || '<p class="muted">Chưa có văn bản: văn tế, sắc phong (bản dịch), hương ước, biên bản họp họ…</p>'}</section>${canW() ? '<button class="btn block" data-act="doc-new">+ Thêm văn bản</button>' : ''}`; }
-  else { const ls2 = CT('link').slice().sort((a, b) => (b.at || 0) - (a.at || 0)); h += `<section class="card" style="padding:4px 14px">${ls2.filter((l) => safeUrl(l.url)).map((l) => `<div class="prow"><span class="ic">${/youtu/.test(l.url) ? '▶' : '🔗'}</span><a style="flex:1" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener"><b>${esc(l.title)}</b><br><span class="small muted">${esc(l.url.replace(/^https?:\/\//, '').slice(0, 48))}</span></a>${canW() ? `<button class="link" data-act="ct-del" data-id="${esc(l.id)}">Xoá</button>` : ''}</div>`).join('') || '<p class="muted">Chưa có đường dẫn: video YouTube, bài báo, bản đồ mộ tổ…</p>'}</section>${canW() ? `<form class="card form" style="padding:16px" data-form="link"><label>Tên<input name="title" required></label><label>Đường dẫn<input name="url" type="url" required placeholder="https://"></label><button class="btn block">+ Thêm đường dẫn</button></form>` : ''}`; }
+  else { const ls2 = CT('link').slice().sort((a, b) => (b.at || 0) - (a.at || 0)); h += `<section class="card" style="padding:4px 14px">${ls2.filter((l) => safeUrl(l.url)).map((l) => `<div class="prow"><span class="ic">${/youtu/.test(l.url) ? '▶' : '🔗'}</span><a style="flex:1" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener"><b>${esc(l.title)}</b><br><span class="small muted">${esc(l.url.replace(/^https?:\/\//, '').slice(0, 48))}</span></a>${canW() ? `<button class="link" data-act="link-home" data-id="${esc(l.id)}">${l.home ? 'Bỏ khỏi trang chủ' : 'Lên trang chủ'}</button><button class="link" data-act="ct-del" data-id="${esc(l.id)}">Xoá</button>` : ''}</div>`).join('') || '<p class="muted">Chưa có đường dẫn: video YouTube, bài báo, bản đồ mộ tổ…</p>'}</section>${canW() ? `<form class="card form" style="padding:16px" data-form="link"><label>Tên<input name="title" required placeholder="Ví dụ: Lễ giỗ Tổ 2026"></label><label>Đường dẫn<input name="url" type="url" required placeholder="https:// (YouTube, bài báo, bản đồ…)"></label><label class="chk"><input type="checkbox" name="home" checked> Hiện ở trang chủ (video YouTube phát ngay trên trang)</label><button class="btn block">+ Thêm đường dẫn</button></form>` : ''}`; }
   return h + '</div>';
 }
 function docForm(d = {}) { openSheet(`<form class="det form" data-form="doc" data-id="${esc(d.id || '')}"><h2>${d.id ? 'Sửa văn bản' : 'Thêm văn bản'}</h2><label>Tiêu đề<input name="title" required value="${esc(d.title || '')}"></label><label>Nội dung<textarea name="body" rows="12">${esc(d.body || '')}</textarea></label><button class="btn block">Lưu</button></form>`); }
@@ -1023,6 +1023,18 @@ function vDanhBa() {
 /* ---------- Mã QR chia sẻ ---------- */
 function qrShare() { const url = location.origin + location.pathname; openSheet(`<div class="det" style="text-align:center"><h2>Mã QR gia phả</h2><p class="small muted">Họ hàng mở camera điện thoại, quét mã để vào gia phả.</p><div class="qrbig" data-qr="${esc(url)}"></div><p class="mono small">${esc(url)}</p><div class="acts2" style="justify-content:center"><button class="btn" data-act="copy" data-v="${esc(url)}">Chép đường link</button><button class="btn ghost" data-act="invite">Gửi link</button></div></div>`); fillQr(); }
 
+function ytEmbed(u) {
+  u = String(u || ''); let m;
+  if ((m = u.match(/[?&]list=([\w-]+)/)) && !/[?&]v=/.test(u)) return 'https://www.youtube-nocookie.com/embed/videoseries?list=' + m[1];
+  if ((m = u.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/))) return 'https://www.youtube-nocookie.com/embed/' + m[1];
+  return '';
+}
+function homeMedia() {
+  const ls2 = CT('link').filter((l) => l.home && safeUrl(l.url)).sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (!ls2.length) return '';
+  const vids = ls2.filter((l) => ytEmbed(l.url)), others = ls2.filter((l) => !ytEmbed(l.url));
+  return `<section class="card"><div class="sec-h"><h2>Video và tư liệu</h2><button class="link" data-act="go" data-v="tulieu">Tất cả</button></div>${vids.slice(0, 3).map((l) => `<div class="ytw"><iframe src="${esc(ytEmbed(l.url))}" title="${esc(l.title)}" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="small" style="margin:6px 0 12px"><b>${esc(l.title)}</b></div>`).join('')}${others.slice(0, 4).map((l) => `<a class="prow" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener"><span class="ic">🔗</span><span style="flex:1"><b>${esc(l.title)}</b></span></a>`).join('')}</section>`;
+}
 /* ---------- Trang chủ: lối tắt, tin ghim, chiến dịch ---------- */
 function homeExtras() {
   const tiles = [['go:phaky', I.book, 'Phả ký', 'Lịch sử dòng họ'], ['go:gio', I.event, 'Sự kiện', 'Giỗ, lễ, họp họ'], ['go:bangtin', I.news, 'Bảng tin', 'Thông báo, hiếu hỉ'], ['go:quy', I.coin, 'Quỹ họ', 'Thu chi, công đức'], ['go:tulieu', I.photo, 'Tư liệu', 'Ảnh, văn bản, video'], ['go:danhba', I.phone, 'Danh bạ', 'Điện thoại, địa chỉ']];
@@ -1031,6 +1043,7 @@ function homeExtras() {
   if (pin) h += `<button class="card post pin" data-act="go" data-v="bangtin" style="text-align:left;width:100%;border:0"><span class="pill gold">📌 Thông báo</span><h2 style="margin:6px 0 4px">${esc(pin.title)}</h2>${pin.body ? `<p class="small" style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(pin.body)}</p>` : ''}</button>`;
   const camp = CT('camp').filter((c) => c.status !== 'closed').sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0))[0];
   if (camp) h += campCard(camp);
+  h += homeMedia();
   const ev = upcomingEvents(30)[0];
   if (ev) h += `<button class="banner" style="border:0;width:100%;text-align:left;color:inherit" data-act="ev-view" data-id="${esc(ev.e.id)}"><span style="font-size:1.3rem" aria-hidden="true">📅</span><span style="flex:1"><b>${esc(ev.e.title)}</b><br><span class="small muted">${WD[ev.d.getDay()]} ${fmtD(ev.d)}${ev.e.place ? ' · ' + esc(ev.e.place) : ''}</span></span></button>`;
   return h;
@@ -2134,7 +2147,7 @@ document.addEventListener('submit', (e) => {
   if (kind === 'phaky') return guard(async () => { const n = +fv('n'), secs = []; for (let i = 0; i < n; i++) { const t = fv('t' + i), b2 = f.elements['b' + i] ? f.elements['b' + i].value : ''; if (t) secs.push({ t, b: b2 }); } await setContent('history', { kind: 'history', sections: secs, at: Date.now(), by: S.me.name || '' }); closeSheet(); toast('Đã lưu phả ký'); })();
   if (kind === 'post') return guard(async () => { const o = { kind: 'post', title: fv('title'), body: f.elements.body.value, pin: fc('pin') }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã đăng'); })();
   if (kind === 'doc') return guard(async () => { const o = { kind: 'doc', title: fv('title'), body: f.elements.body.value }; if (f.dataset.id) await setContent(f.dataset.id, o); else await addContent(o); closeSheet(); toast('Đã lưu văn bản'); })();
-  if (kind === 'link') return guard(async () => { if (!safeUrl(fv('url'))) return alertBox('Đường dẫn chưa đúng', '<p>Đường dẫn phải bắt đầu bằng https://</p>'); await addContent({ kind: 'link', title: fv('title'), url: fv('url') }); f.reset(); toast('Đã thêm'); })();
+  if (kind === 'link') return guard(async () => { if (!safeUrl(fv('url'))) return alertBox('Đường dẫn chưa đúng', '<p>Đường dẫn phải bắt đầu bằng https://</p>'); await addContent({ kind: 'link', title: fv('title'), url: fv('url'), home: fc('home') }); f.reset(); toast('Đã thêm'); })();
   if (kind === 'print') { const v = (n) => { const el = f.querySelector(`[name="${n}"]:checked`) || f.elements[n]; return el ? el.value : ''; }; return doPrint({ kind: v('kind'), style: v('style'), scope: v('scope'), paper: v('paper'), fit: v('fit'), who: S.printWho }); }
   if (kind === 'person') guard(submitPerson)(f);
   if (kind === 'settings') guard(async () => {
@@ -2355,6 +2368,7 @@ document.addEventListener('click', (e) => {
     'pk-edit': () => pkForm(),
     'post-new': () => postForm(),
     'post-edit': () => postForm(CT('post').find((x) => x.id === id) || {}),
+    'link-home': guard(async () => { const l = CT('link').find((x) => x.id === id); if (l) { await setContent(id, { home: !l.home }); toast(l.home ? 'Đã bỏ khỏi trang chủ' : 'Đã đưa lên trang chủ'); } }),
     'tl-tab': () => { S.tlTab = b.dataset.v; render(true); },
     'doc-new': () => docForm(),
     'doc-view': () => docView(id),
