@@ -162,7 +162,8 @@ function bar(t, back) { return `<header class="bar">${back ? `<button class="ib"
 function BXTH_OK(k) { return ['gioi', 'vien', 'xanhla', 'son', 'co', 'tim', 'hoang', 'dem', 'tuoi'].includes(k) ? k : 'gioi'; }
 Object.assign(S, { chartScope: ls.get('gp-cscope', 'all'), boxTheme: BXTH_OK(ls.get('gp-bxth', 'gioi')), qhB: ls.get('gp-qhb', null), qhPick: null });
 const FAM = Object.assign({ title: 'Gia Phả Họ Phạm Văn', seal: '范', han: '范族家譜', slug: 'ho-pham-van' }, (window.GP_CONFIG || {}).family || {});
-function familyTitle() { return S.settings.title || FAM.title; }
+function familyTitle() { const t = (S.settings.title || '').trim(); return t && !(t === 'Gia Phả Họ Phạm Văn' && FAM.title !== t) ? t : FAM.title; }
+function titleParts() { const m = familyTitle().match(/^(.*?)\s+[-–·]\s+(.+)$/); return m ? [m[1], m[2]] : [familyTitle(), '']; }
 
 /* ---------- Trang chủ ---------- */
 function vHome() {
@@ -170,7 +171,7 @@ function vHome() {
   const pend = S.me.admin ? pending().length : 0;
   const hp = hdrPhotos();
   let h = `<header class="hero ${hp.length ? 'has-ph' : ''}">${hp.length ? `<div class="hs" id="heroShow" aria-hidden="true">${hp.map((u, i) => `<img class="hs-i ${i ? '' : 'on'}" src="${u}" alt="">`).join('')}<div class="hs-sh"></div>${hp.length > 1 ? `<div class="hs-dots">${hp.map((u, i) => `<i class="hs-d ${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}<div class="hc"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">${esc(FAM.seal)}</span><span class="hello">${esc(PROVERB)}</span></div></div>
-    <h1>${esc(familyTitle())}</h1>${S.me.name ? `<div class="hi2">Xin chào, ${esc(S.me.name)}</div>` : ''}
+    <h1>${esc(titleParts()[0])}</h1>${titleParts()[1] ? `<div class="hsub">${esc(titleParts()[1])}</div>` : ''}${S.me.name ? `<div class="hi2">Xin chào, ${esc(S.me.name)}</div>` : ''}
     ${M.truongHo || M.truongHoName || M.truongNganh ? `<div class="hlead">${M.truongHo || M.truongHoName ? `<button data-act="${M.truongHo ? 'person' : 'go'}" data-id="${esc(M.truongHo ? M.truongHo.id : '')}" data-v="home"><span>Trưởng họ</span><b>${esc(M.truongHo ? dn(M.truongHo) : M.truongHoName)}</b></button>` : ''}${M.truongNganh ? `<button data-act="person" data-id="${esc(M.truongNganh.id)}"><span>Trưởng ngành</span><b>${esc(dn(M.truongNganh))}</b></button>` : ''}</div>` : ''}
     <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span><span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span><span class="chip"><b>${(M.chiHeads || []).length}</b> chi</span></div></div></header>
     <div class="wrap lift">
