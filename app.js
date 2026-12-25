@@ -127,14 +127,15 @@ function dayText(n) { return n === 0 ? 'Hôm nay' : n === 1 ? 'Ngày mai' : 'Cò
 function bar(t, back) { return `<header class="bar">${back ? `<button class="ib" data-act="go" data-v="${back}" aria-label="Quay lại">${I.back}</button>` : ''}<h1>${esc(t)}</h1></header>`; }
 function BXTH_OK(k) { return ['gioi', 'vien', 'xanhla', 'son', 'co', 'tim', 'hoang', 'dem', 'tuoi'].includes(k) ? k : 'gioi'; }
 Object.assign(S, { chartScope: ls.get('gp-cscope', 'all'), boxTheme: BXTH_OK(ls.get('gp-bxth', 'gioi')), qhB: ls.get('gp-qhb', null), qhPick: null });
-function familyTitle() { return S.settings.title || 'Gia Phả Họ Phạm Văn'; }
+const FAM = Object.assign({ title: 'Gia Phả Họ Phạm Văn', seal: '范', han: '范族家譜', slug: 'ho-pham-van' }, (window.GP_CONFIG || {}).family || {});
+function familyTitle() { return S.settings.title || FAM.title; }
 
 /* ---------- Trang chủ ---------- */
 function vHome() {
   const M = S.M, total = S.list.length, gl = gioList(), next = gl[0];
   const pend = S.me.admin ? pending().length : 0;
   const hp = hdrPhotos();
-  let h = `<header class="hero ${hp.length ? 'has-ph' : ''}">${hp.length ? `<div class="hs" id="heroShow" aria-hidden="true">${hp.map((u, i) => `<img class="hs-i ${i ? '' : 'on'}" src="${u}" alt="">`).join('')}<div class="hs-sh"></div>${hp.length > 1 ? `<div class="hs-dots">${hp.map((u, i) => `<i class="hs-d ${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}<div class="hc"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">范</span><span class="hello">${esc(PROVERB)}</span></div></div>
+  let h = `<header class="hero ${hp.length ? 'has-ph' : ''}">${hp.length ? `<div class="hs" id="heroShow" aria-hidden="true">${hp.map((u, i) => `<img class="hs-i ${i ? '' : 'on'}" src="${u}" alt="">`).join('')}<div class="hs-sh"></div>${hp.length > 1 ? `<div class="hs-dots">${hp.map((u, i) => `<i class="hs-d ${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}<div class="hc"><div class="row"><div class="row" style="justify-content:flex-start"><span class="seal" aria-hidden="true">${esc(FAM.seal)}</span><span class="hello">${esc(PROVERB)}</span></div></div>
     <h1>${esc(familyTitle())}</h1>${S.me.name ? `<div class="hi2">Xin chào, ${esc(S.me.name)}</div>` : ''}
     <div class="chips"><span class="chip"><b>${M.maxGen}</b> đời</span><span class="chip"><b>${S.list.filter(isNoi).length}</b> nội tộc</span><span class="chip"><b>${Object.keys(M.ngoai || {}).length}</b> ngoại tộc</span><span class="chip"><b>${M.rootSons.filter((x) => x.sex !== 'F').length || M.rootSons.length}</b> chi</span></div></div></header>
     <div class="wrap lift">
@@ -1157,7 +1158,7 @@ function bookFor(o) {
     if (kids.length) { blocks.push({ head: true, html: `<h3 class="pg-sub">Các con (${kids.length})</h3>` }); kids.forEach((k) => blocks.push({ html: bookCard(k, 'all') })); }
     return { blocks, title: 'Gia đình ' + p.name, file: 'gia-dinh-' + Core.fold(p.name).replace(/[^a-z0-9]+/g, '-') + '.pdf' };
   }
-  const blocks = [{ cover: true, html: `<div class="pcover"><div class="pcv-in"><div class="pcv-han">范族家譜</div><div class="pcv-t">${esc(familyTitle())}</div><div class="pcv-s">Uống nước nhớ nguồn</div><div class="pcv-m">${esc(cscopeName(sc))} · ${M.maxGen} đời</div><div class="pcv-d">Lập ngày ${new Date().toLocaleDateString('vi-VN')}</div></div></div>` }];
+  const blocks = [{ cover: true, html: `<div class="pcover"><div class="pcv-in"><div class="pcv-han">${esc(FAM.han)}</div><div class="pcv-t">${esc(familyTitle())}</div><div class="pcv-s">Uống nước nhớ nguồn</div><div class="pcv-m">${esc(cscopeName(sc))} · ${M.maxGen} đời</div><div class="pcv-d">Lập ngày ${new Date().toLocaleDateString('vi-VN')}</div></div></div>` }];
   const pk = phaKy(); if (pk.length) { blocks.push({ head: true, brk: true, html: '<h2 class="pg-h">Phả ký</h2>' }); pk.forEach((x) => blocks.push({ html: `<h3 class="pg-sub">${esc(x.t)}</h3><div class="bk-l" style="font-size:14px;white-space:pre-line">${esc(x.b)}</div>` })); }
   const by = {}; S.list.forEach((p) => { const g = M.gen[p.id]; if (g && M.blood.has(p.id)) (by[g] = by[g] || []).push(p); });
   for (let g = 1; g <= M.maxGen; g++) { const L = by[g] || []; if (!L.length) continue; blocks.push({ head: true, brk: true, html: `<h2 class="pg-h">Đời thứ ${Core.roman(g)}</h2><p class="pg-note">${L.length} người</p>` }); L.forEach((p) => blocks.push({ html: bookCard(p, sc) })); }
@@ -1474,7 +1475,7 @@ function gateQuestions(id) {
 function gateHtml() {
   const g = S.gate || (S.gate = { step: 'info' });
   const lock = ls.get('gp-lock', 0);
-  const head = `<div class="gate-head"><span class="seal" aria-hidden="true">范</span><h1>${esc(familyTitle())}</h1><p>${esc(PROVERB)}</p></div>`;
+  const head = `<div class="gate-head"><span class="seal" aria-hidden="true">${esc(FAM.seal)}</span><h1>${esc(familyTitle())}</h1><p>${esc(PROVERB)}</p></div>`;
   const foot = `<div class="gate-foot"><button class="link" data-act="gate-req">Chưa có tên trong gia phả? Gửi yêu cầu</button><br><button class="link" data-act="login">Người quản lý đăng nhập</button></div>`;
   if (lock > Date.now()) return head + `<div class="gate-card"><h2>Tạm khóa</h2><p>Bạn đã trả lời sai nhiều lần. Vui lòng thử lại sau ${Math.ceil((lock - Date.now()) / 60000)} phút, hoặc hỏi người thân trong họ.</p></div>` + foot;
   if (g.step === 'wait') return head + `<div class="gate-card"><h2>Đã gửi yêu cầu</h2><p>Người quản lý gia phả sẽ xem và thêm bạn vào cây. Khi được duyệt, mở lại trang này là vào được.</p><button class="btn block" data-act="gate-check">Kiểm tra lại</button>${g.msg ? `<p class="small" style="color:#A3261B">${esc(g.msg)}</p>` : ''}</div>` + foot;
@@ -1704,7 +1705,7 @@ function vCaidat() {
   if (S.me.admin && !S.sample) {
     const st = S.settings;
     h += `<section class="card"><div class="sec-h"><h2>Thông tin dòng họ</h2></div><form class="form" style="padding:0" data-form="settings">
-      <label>Tên hiển thị<input name="title" value="${esc(st.title || 'Gia Phả Họ Phạm Văn')}"></label>
+      <label>Tên hiển thị<input name="title" value="${esc(st.title || FAM.title)}"></label>
       <label>Dòng họ (dùng trong văn khấn)<input name="hoKhan" value="${esc(st.hoKhan || 'họ Phạm')}"></label>
       <label>Người đứng khấn<input name="nguoiKhan" value="${esc(st.nguoiKhan || '')}" placeholder="ví dụ: Phạm Minh Hoàng"></label>
       <label>Địa chỉ nhà (dùng trong văn khấn)<input name="diaChi" value="${esc(st.diaChi || '')}" placeholder="ví dụ: thôn …, xã Hiệp Lực, huyện Ninh Giang, tỉnh Hải Dương"></label>
@@ -1940,16 +1941,16 @@ async function doExport() {
   toast('Đang chuẩn bị tệp…');
   try {
     await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
-    const zip = new JSZip(); zip.file('gia-pha-ho-pham-van.ged', Core.toGedcom(S.list));
+    const zip = new JSZip(); zip.file('gia-pha-' + FAM.slug + '.ged', Core.toGedcom(S.list));
     const blob = await zip.generateAsync({ type: 'blob' });
-    const dt = new Date(); await saveFile(`gia-pha-ho-pham-van-${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}.zip`, blob);
+    const dt = new Date(); await saveFile(`gia-pha-${FAM.slug}-${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}.zip`, blob);
   } catch (e) { toast('Không tạo được tệp sao lưu'); }
 }
 function doPdf() { printDialog(); }
 async function doIcs(list) {
   const items = list.map((p) => ({ p, title: title(p) }));
   if (!items.length) return toast('Chưa có ngày giỗ nào');
-  await saveFile(items.length === 1 ? 'gio-' + Core.fold(items[0].p.name).replace(/\s+/g, '-') + '.ics' : 'lich-gio-ho-pham-van.ics', Core.icsFor(items, 5));
+  await saveFile(items.length === 1 ? 'gio-' + Core.fold(items[0].p.name).replace(/\s+/g, '-') + '.ics' : 'lich-gio-' + FAM.slug + '.ics', Core.icsFor(items, 5));
 }
 
 /* ---------- Điều hướng ---------- */
@@ -1964,6 +1965,7 @@ function render(keepFocus) {
   const pend = S.me.admin ? pending().length + pendingReqCount() : 0; $('#moreBadge').innerHTML = pend ? `<span class="badge">${pend}</span>` : '';
   renderGate();
   fillQr();
+  if (document.title !== familyTitle()) document.title = familyTitle();
   if (S.view === 'home') startHero();
   if (S.view === 'tree' && S.treeMode === 'chart') setupChart();
   if (keepFocus && fid && $('#' + fid)) { const e = $('#' + fid); e.focus(); try { e.setSelectionRange(pos, pos); } catch (_) {} }
