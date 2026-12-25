@@ -1059,7 +1059,7 @@ function gateNeeded() {
 function gateMatch(name, dob) {
   const fn = Core.fold(name).replace(/\s+/g, ' ').trim(), words = fn.split(' ');
   const d = Core.parseDateText(dob);
-  const dobOk = (p) => { if (!d || !d.y) return false; if (!p.birth || !p.birth.y) return true; if (Math.abs(p.birth.y - d.y) > (p.birth.approx ? 2 : 0)) return false; if (p.birth.d && p.birth.m && d.d && d.m && !p.birth.approx) return p.birth.d === d.d && p.birth.m === d.m; return true; };
+  const dobOk = (p) => { if (!d || !d.y) return false; if (!p.birth || !p.birth.y) return true; return Math.abs(p.birth.y - d.y) <= (p.birth.approx ? 2 : 1); };
   const nm = (p) => Core.fold(p.name.replace(/\s*\(.*?\)/g, '')).replace(/\s+/g, ' ').trim();
   let c = S.list.filter((p) => nm(p) === fn && dobOk(p));
   let partial = false;
@@ -1068,15 +1068,30 @@ function gateMatch(name, dob) {
 }
 function gateQuestions(id) {
   const G = relativesOf(id); if (!G) return [];
-  const all = [...G.giadinh, ...G.noi, ...G.ngoai, ...G.vochong].filter((x) => cleanCall(x.r.call));
+  const real = (p) => p && p.name && !/chưa rõ tên/.test(p.name);
+  const allRel = [...G.giadinh, ...G.noi, ...G.ngoai, ...G.vochong, ...(G.xa || [])].filter((x) => real(x.p) && x.p.id !== id);
+  const all = allRel.filter((x) => cleanCall(x.r.call));
   const close = all.filter((x) => !x.r.inlaw && x.r.dA != null && x.r.dA <= 2 && x.r.dB <= 3);
   const pool = close.length >= 2 ? close : all;
-  const qs = [];
-  const pick = shuffle(pool).find((x) => x.p.name && !/chưa rõ tên/.test(x.p.name));
-  if (pick) qs.push({ q: `Bạn gọi ${pick.p.name} là gì?`, a: pick.r.call });
-  // câu thứ hai: quan hệ giữa hai người họ hàng khác
-  for (const x of shuffle(pool)) { if (pick && x.p.id === pick.p.id || /chưa rõ tên/.test(x.p.name)) continue; for (const y of shuffle(pool).slice(0, 12)) { if (y.p.id === x.p.id || /chưa rõ tên/.test(y.p.name)) continue; const r = Core.relation(S.M, x.p.id, y.p.id); if (r && cleanCall(r.call) && r.dA != null && r.dA <= 3) { qs.push({ q: `${x.p.name} gọi ${y.p.name} là gì?`, a: r.call }); break; } } if (qs.length >= 2) break; }
-  return qs.map((x) => ({ q: x.q, a: x.a, opts: shuffle([x.a, ...shuffle(CALLS.filter((c) => c !== x.a)).slice(0, 3)]) }));
+  // tên gây nhiễu: người cùng giới, ưu tiên họ hàng của chính người khai báo
+  const names = (ans) => { const src = shuffle(allRel.map((x) => x.p)).concat(shuffle(S.list.filter(real))); const out = [], seen = new Set([Core.fold(ans.name)]); for (const p of src) { if (out.length >= 3) break; const k = Core.fold(p.name); if (p.sex !== ans.sex || seen.has(k)) continue; seen.add(k); out.push(p.name); } return shuffle([ans.name, ...out]); };
+  const special = [];
+  const ph = shuffle(allRel.filter((x) => okPhoto(x.p) && !(x.p.living && hidden(x.p))))[0];
+  if (ph) special.push({ q: 'Đây là ai?', img: okPhoto(ph.p), a: ph.p.name, opts: names(ph.p) });
+  const nk = shuffle(allRel.filter((x) => x.p.nick && x.p.nick.trim() && !(' ' + Core.fold(x.p.name) + ' ').includes(' ' + Core.fold(x.p.nick.trim()) + ' ')))[0];
+  if (nk) special.push(Math.random() < 0.5 ? { q: `“${nk.p.nick.trim()}” là tên thường gọi của ai?`, a: nk.p.name, opts: names(nk.p) }
+    : (() => { const others = shuffle([...new Set(S.list.filter((p) => p.nick && p.nick.trim() && Core.fold(p.nick) !== Core.fold(nk.p.nick)).map((p) => p.nick.trim()))]).slice(0, 3); return others.length >= 2 ? { q: `${nk.p.name} thường được gọi là gì?`, a: nk.p.nick.trim(), opts: shuffle([nk.p.nick.trim(), ...others]) } : { q: `“${nk.p.nick.trim()}” là tên thường gọi của ai?`, a: nk.p.name, opts: names(nk.p) }; })());
+  const calls = [];
+  const pick = shuffle(pool)[0];
+  if (pick) calls.push({ q: `Bạn gọi ${pick.p.name} là gì?`, a: pick.r.call });
+  for (const x of shuffle(pool)) { if (pick && x.p.id === pick.p.id) continue; let done = false; for (const y of shuffle(pool).slice(0, 12)) { if (y.p.id === x.p.id) continue; const r = Core.relation(S.M, x.p.id, y.p.id); if (r && cleanCall(r.call) && r.dA != null && r.dA <= 3) { calls.push({ q: `${x.p.name} gọi ${y.p.name} là gì?`, a: r.call }); done = true; break; } } if (done) break; }
+  const callQ = calls.map((x) => ({ q: x.q, a: x.a, opts: shuffle([x.a, ...shuffle(CALLS.filter((c) => c !== x.a)).slice(0, 3)]) }));
+  // 2 câu: một câu ảnh hoặc tên thường gọi (nếu có), một câu xưng hô
+  const sp = shuffle(special), out = [];
+  if (sp.length) out.push(sp[0]);
+  if (callQ.length) out.push(callQ[0]);
+  for (const q of [...callQ.slice(1), ...sp.slice(1)]) { if (out.length >= 2) break; out.push(q); }
+  return shuffle(out);
 }
 function gateHtml() {
   const g = S.gate || (S.gate = { step: 'info' });
@@ -1087,16 +1102,16 @@ function gateHtml() {
   if (g.step === 'wait') return head + `<div class="gate-card"><h2>Đã gửi yêu cầu</h2><p>Người quản lý gia phả sẽ xem và thêm bạn vào cây. Khi được duyệt, mở lại trang này là vào được.</p><button class="btn block" data-act="gate-check">Kiểm tra lại</button>${g.msg ? `<p class="small" style="color:#A3261B">${esc(g.msg)}</p>` : ''}</div>` + foot;
   if (g.step === 'req') return head + `<form class="gate-card form" style="padding:18px" data-form="gatereq"><h2>Gửi yêu cầu vào gia phả</h2>
     <label>Họ và tên đầy đủ<input name="name" value="${esc(g.name || '')}" required placeholder="Ví dụ: Phạm Văn Hải"></label>
-    <label>Ngày sinh<input name="dob" value="${esc(g.dob || '')}" required placeholder="ngày/tháng/năm"></label>
+    <label>Năm sinh<input name="dob" value="${esc(g.dob || '')}" required inputmode="numeric" placeholder="ví dụ 1990, hoặc ngày/tháng/năm"></label>
     <div class="two"><label>Bạn là<select name="rel"><option>Con của</option><option>Cháu của</option><option>Vợ của</option><option>Chồng của</option><option>Anh, chị, em của</option></select></label><label>Ai trong họ<input name="of" required placeholder="Ví dụ: Phạm Văn Thế"></label></div>
     <label>Số điện thoại (không bắt buộc)<input name="phone" inputmode="tel"></label>
     <label>Lời nhắn<input name="note" placeholder="Ví dụ: con trai thứ hai của ông Thế"></label>
     <button class="btn block">Gửi yêu cầu</button><button type="button" class="link" data-act="gate-back">← Quay lại</button></form>` + foot;
   if (g.step === 'pick') return head + `<div class="gate-card"><h2>Bạn là ai trong số này?</h2>${g.cands.map((p) => { const f = P(p.fatherId); return `<button class="prow" data-act="gate-pick" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span style="flex:1"><span class="pname">${esc(p.name)}</span><br><span class="pmeta">${esc(f ? 'con ông ' + f.name : role(p))}</span></span></button>`; }).join('')}<button class="link" data-act="gate-back">← Nhập lại</button></div>` + foot;
-  if (g.step === 'quiz') { const q = g.qs[g.qi]; return head + `<div class="gate-card"><div class="small muted">Câu hỏi ${g.qi + 1}/${g.qs.length} · để xác nhận bạn là người trong họ</div><h2 style="margin-top:6px">${esc(q.q)}</h2><div class="gate-opts">${q.opts.map((o, i) => `<button class="btn ghost" data-act="gate-ans" data-i="${i}">${esc(o)}</button>`).join('')}</div>${g.msg ? `<p class="small" style="color:#A3261B">${esc(g.msg)}</p>` : ''}</div>` + foot; }
+  if (g.step === 'quiz') { const q = g.qs[g.qi]; return head + `<div class="gate-card"><div class="small muted">Câu hỏi ${g.qi + 1}/${g.qs.length} · để xác nhận bạn là người trong họ</div><h2 style="margin-top:6px">${esc(q.q)}</h2>${q.img ? `<img class="gate-img" src="${q.img}" alt="Ảnh người cần đoán">` : ''}<div class="gate-opts">${q.opts.map((o, i) => `<button class="btn ghost" data-act="gate-ans" data-i="${i}">${esc(o)}</button>`).join('')}</div>${g.msg ? `<p class="small" style="color:#A3261B">${esc(g.msg)}</p>` : ''}</div>` + foot; }
   return head + `<form class="gate-card form" style="padding:18px" data-form="gate"><h2>Xin chào! Bạn là ai?</h2><p class="small muted" style="margin:-4px 0 4px">Gia phả chỉ dành cho người trong họ và họ hàng. Hãy khai báo để vào xem.</p>
     <label>Họ và tên đầy đủ<input name="name" value="${esc(g.name || '')}" required autocomplete="name" placeholder="Ví dụ: Phạm Văn Hải"></label>
-    <label>Ngày sinh<input name="dob" value="${esc(g.dob || '')}" required placeholder="ngày/tháng/năm, ví dụ 05/09/1990"></label>
+    <label>Năm sinh<input name="dob" value="${esc(g.dob || '')}" required inputmode="numeric" placeholder="ví dụ 1990 (không cần ngày tháng)"></label>
     ${g.msg ? `<p class="small" style="color:#A3261B;margin:0">${esc(g.msg)}</p>` : ''}
     <button class="btn block">Tiếp tục</button></form>` + foot;
 }
@@ -1615,8 +1630,8 @@ document.addEventListener('submit', (e) => {
     const name = f.elements.name.value.trim(), dob = f.elements.dob.value.trim(); S.gate = Object.assign(S.gate || {}, { name, dob, msg: '' });
     if (name.split(/\s+/).length < 2) { S.gate.msg = 'Hãy nhập đầy đủ họ và tên, ví dụ "Phạm Văn Hải".'; return renderGate(); }
     const m = gateMatch(name, dob);
-    if (!m.d || !m.d.y) { S.gate.msg = 'Ngày sinh chưa đúng. Hãy nhập ngày/tháng/năm, ví dụ 05/09/1990.'; return renderGate(); }
-    if (!m.cands.length) { S.gate.msg = 'Chưa tìm thấy tên và ngày sinh này trong gia phả. Kiểm tra lại, hoặc bấm “Gửi yêu cầu” bên dưới.'; return renderGate(); }
+    if (!m.d || !m.d.y) { S.gate.msg = 'Hãy nhập năm sinh, ví dụ 1990.'; return renderGate(); }
+    if (!m.cands.length) { S.gate.msg = 'Chưa tìm thấy tên và năm sinh này trong gia phả. Kiểm tra lại, hoặc bấm “Gửi yêu cầu” bên dưới.'; return renderGate(); }
     if (m.partial) S.gate.msg = '';
     if (m.cands.length > 1) { S.gate.step = 'pick'; S.gate.cands = m.cands; return renderGate(); }
     return gateStartQuiz(m.cands[0]);

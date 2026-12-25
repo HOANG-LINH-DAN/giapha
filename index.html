@@ -378,9 +378,17 @@ nav.tabs svg{width:24px;height:24px}
 .gate-card h2{margin:0 0 6px;font:700 1.2rem 'Noto Serif',serif}
 .gate-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.gate-opts .btn{min-height:52px;font-size:1rem}
 .gate-foot{text-align:center}
+.gate-img{display:block;width:150px;height:180px;object-fit:cover;border-radius:16px;margin:10px auto 0;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.gate-opts .btn{white-space:normal;line-height:1.25;padding:8px 10px}
 .facts2{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .facts2 button{display:flex;align-items:center;gap:10px;border:0;background:var(--soft);border-radius:14px;padding:8px 10px;text-align:left;color:inherit;min-height:52px}
 </style>
+<script>
+(function () { var shown = 0; function show(m) { if (shown++ > 2) return; var d = document.createElement('div'); d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff3cd;color:#5a3d00;border:1px solid #e0b84a;border-radius:12px;padding:10px 12px;font:13px/1.4 -apple-system,sans-serif;word-break:break-word'; d.textContent = 'Lỗi trên máy này (chụp màn hình gửi người quản lý): ' + m + ' · ' + navigator.userAgent.replace(/^.*?\(([^)]*)\).*$/, '$1'); (document.body || document.documentElement).appendChild(d); }
+  window.addEventListener('error', function (e) { show((e.message || 'lỗi') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e.reason; show('Promise: ' + (r && (r.message || r.code) || r)); });
+  window.GP_SHOWERR = show; })();
+</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
